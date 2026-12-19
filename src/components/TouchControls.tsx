@@ -6,6 +6,7 @@ interface TouchControlsProps {
   onRight: () => void;
   onJump: () => void;
   onSlide: () => void;
+  liftForBanner?: boolean;
 }
 
 export const TouchControls: React.FC<TouchControlsProps> = ({
@@ -13,9 +14,14 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
   onRight,
   onJump,
   onSlide,
+  liftForBanner = false,
 }) => {
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between px-4 pb-4 sm:px-7 sm:pb-6">
+    <div
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between px-4 sm:px-7 ${
+        liftForBanner ? 'pb-16 sm:pb-28' : 'pb-4 sm:pb-6'
+      }`}
+    >
       {/* Left/Right Lane Switch Pads */}
       <div className="pointer-events-auto flex items-center gap-2.5">
         <button

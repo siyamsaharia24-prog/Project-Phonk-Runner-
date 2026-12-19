@@ -28,11 +28,13 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { BannerAd, SmartlinkAdButton } from './components/BannerAd';
 import { GearShowcase, GearThumbnail } from './components/GearPreviewShowcase';
 import { NotificationToasts } from './components/NotificationCenter';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { TouchControls } from './components/TouchControls';
+import { loadSocialBarAd, triggerPopunderAd } from './game/ads';
 import { SoundManager } from './game/audio';
 import {
   type BrowserNotificationPermissionState,
@@ -164,6 +166,7 @@ export default function App() {
   const [customTracks, setCustomTracks] = useState<CustomTrackMeta[]>([]);
   const [previewingTrackId, setPreviewingTrackId] = useState<string | null>(null);
   const [musicBusy, setMusicBusy] = useState<boolean>(false);
+  const [adRoundKey, setAdRoundKey] = useState<number>(0);
   const customTrackUrlsRef = useRef<Map<string, string>>(new Map());
   const musicInputRef = useRef<HTMLInputElement>(null);
   const [toastQueue, setToastQueue] = useState<GameNotification[]>([]);
@@ -399,6 +402,13 @@ export default function App() {
             );
           }
 
+          setAdRoundKey((k) => k + 1);
+          triggerPopunderAd(
+            nextLvl > prevLvl || (isNewBest && summary.score > 0 && prev.highScore > 0)
+              ? 'achievement'
+              : 'round-end',
+          );
+
           const nextHoverboards =
             Math.max(0, prev.hoverboards - summary.hoverboardsUsed) +
             rewards.skateboards;
@@ -504,6 +514,7 @@ export default function App() {
   const finishIntro = useCallback(() => {
     setShowIntro(false);
     engineRef.current?.setIntroPlaying(false);
+    loadSocialBarAd();
   }, []);
 
   useEffect(() => {
@@ -680,6 +691,7 @@ export default function App() {
     const reqLevel = WORLD_UNLOCK_LEVELS[w];
     const currentLevel = getLevelInfo(saveData.lifetimeCoins).level;
     const cost = WORLD_UNLOCK_COSTS[w];
+    triggerPopunderAd('purchase');
     if (currentLevel < reqLevel) {
       soundRef.current?.playHit();
       setStoreNotice(
@@ -734,6 +746,7 @@ export default function App() {
     }
 
     const currentLevel = getLevelInfo(saveData.lifetimeCoins).level;
+    triggerPopunderAd('purchase');
     if (currentLevel < cfg.unlockLevel) {
       soundRef.current?.playHit();
       setStoreNotice(
@@ -837,6 +850,7 @@ export default function App() {
         ? STORE_ITEM_UNLOCK_LEVELS.skateboardSingle
         : STORE_ITEM_UNLOCK_LEVELS.skateboardPack;
     const currentLevel = getLevelInfo(saveData.lifetimeCoins).level;
+    triggerPopunderAd('purchase');
     if (currentLevel < reqLevel) {
       soundRef.current?.playHit();
       setStoreNotice(`Reach Level ${reqLevel} to buy the ${qty}-pack of Skateboards.`);
@@ -891,6 +905,7 @@ export default function App() {
       return;
     }
     const currentLevel = getLevelInfo(saveData.lifetimeCoins).level;
+    triggerPopunderAd('purchase');
     if (currentLevel < cfg.unlockLevel) {
       soundRef.current?.playHit();
       setStoreNotice(
@@ -940,6 +955,7 @@ export default function App() {
       return;
     }
     const currentLevel = getLevelInfo(saveData.lifetimeCoins).level;
+    triggerPopunderAd('purchase');
     if (currentLevel < cfg.unlockLevel) {
       soundRef.current?.playHit();
       setStoreNotice(
@@ -977,6 +993,7 @@ export default function App() {
   const handleBuyMagnetCharge = () => {
     const reqLevel = STORE_ITEM_UNLOCK_LEVELS.magnetCharge;
     const currentLevel = getLevelInfo(saveData.lifetimeCoins).level;
+    triggerPopunderAd('purchase');
     if (currentLevel < reqLevel) {
       soundRef.current?.playHit();
       setStoreNotice(`Reach Level ${reqLevel} to unlock Magnet charges.`);
@@ -1012,6 +1029,7 @@ export default function App() {
   const handleBuyShoeCharge = () => {
     const reqLevel = STORE_ITEM_UNLOCK_LEVELS.shoeCharge;
     const currentLevel = getLevelInfo(saveData.lifetimeCoins).level;
+    triggerPopunderAd('purchase');
     if (currentLevel < reqLevel) {
       soundRef.current?.playHit();
       setStoreNotice(`Reach Level ${reqLevel} to unlock Jumping Shoes charges.`);
@@ -1049,6 +1067,7 @@ export default function App() {
     if (currLevel >= 4) return;
     const reqLevel = getUpgradeUnlockLevel(currLevel);
     const currentPlayerLevel = getLevelInfo(saveData.lifetimeCoins).level;
+    triggerPopunderAd('purchase');
     if (currentPlayerLevel < reqLevel) {
       soundRef.current?.playHit();
       setStoreNotice(`Reach Level ${reqLevel} to unlock Tier ${currLevel + 1} upgrade.`);
@@ -1082,6 +1101,7 @@ export default function App() {
   const handleUnlockCustomMusic = () => {
     if (saveData.customMusicUnlocked) return;
     const currentLvl = getLevelInfo(saveData.lifetimeCoins).level;
+    triggerPopunderAd('purchase');
     if (currentLvl < CUSTOM_MUSIC_UNLOCK.level) {
       soundRef.current?.playHit();
       setStoreNotice(
@@ -2001,8 +2021,12 @@ export default function App() {
           onRight={() => engineRef.current?.switchLane(1)}
           onJump={() => engineRef.current?.triggerJump()}
           onSlide={() => engineRef.current?.triggerSlide()}
+          liftForBanner
         />
       )}
+
+      {/* Bottom Banner Ad during active gameplay */}
+      {isPlaying && <BannerAd placement="gameplay" refreshKey={adRoundKey} />}
 
       {/* ================================================================
           STORE MODAL (GEAR & SKATEBOARD + HEROES + MAPS)
@@ -2128,8 +2152,13 @@ export default function App() {
             </div>
 
             {storeNotice && (
-              <div className="mt-3 rounded-xl border-2 border-[#ffe27d]/60 bg-[#122b20] px-3 py-1.5 text-center text-xs font-bold text-[#ffe596]">
-                {storeNotice}
+              <div className="mt-3 flex flex-col items-center gap-2 rounded-xl border-2 border-[#ffe27d]/60 bg-[#122b20] px-3 py-2 text-center text-xs font-bold text-[#ffe596]">
+                <span>{storeNotice}</span>
+                <SmartlinkAdButton
+                  compact
+                  label="Sponsored · Support Phonk Runner"
+                  onAction={() => soundRef.current?.playButton()}
+                />
               </div>
             )}
 
@@ -3373,7 +3402,7 @@ export default function App() {
          ================================================================ */}
       {hud.phase === 'gameOver' && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/58 p-4">
-          <div className="stone-panel w-full max-w-sm rounded-3xl bg-[#164734] p-6 text-center text-white">
+          <div className="stone-panel max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-3xl bg-[#164734] p-5 text-center text-white">
             <h2 className="font-display text-3xl font-bold text-[#ffe25c]">
               {runSummary?.leveledUp
                 ? `LEVEL ${runSummary.newLevel} REACHED!`
@@ -3470,7 +3499,16 @@ export default function App() {
               </div>
             </div>
 
-            <div className="mt-5 flex flex-col gap-3">
+            {/* End-of-Round Banner Ad & Smartlink */}
+            <div className="mt-3 flex flex-col gap-2">
+              <BannerAd placement="roundEnd" refreshKey={adRoundKey} />
+              <SmartlinkAdButton
+                label="Sponsored Offer · Support Game"
+                onAction={() => soundRef.current?.playButton()}
+              />
+            </div>
+
+            <div className="mt-4 flex flex-col gap-2.5">
               <button
                 type="button"
                 onClick={handleStartRun}
