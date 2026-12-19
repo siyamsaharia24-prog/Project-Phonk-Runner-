@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Speedy Studio — Vertical Game Intro (9:16)</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0b0b0b;
+    height: 100vh;
+    width: 100vw;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    font-family: 'Montserrat', 'Segoe UI', sans-serif;
+    user-select: none;
+  }
+
+  /* Full viewport by default (perfect for mobile & 1080x1920 OBS).
+     Add .phone-frame on desktop to preview exact 9:16 crop. */
+  .stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    background: radial-gradient(ellipse 85% 55% at 50% 48%, #222222 0%, #1d1d1d 60%, #141414 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .stage.phone-frame {
+    width: min(92vw, calc(90vh * 9 / 16));
+    height: min(90vh, calc(92vw * 16 / 9));
+    border-radius: 22px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  }
+
+  /* Vertical speed streaks */
+  .v-streak {
+    position: absolute;
+    width: 1.5px;
+    height: 38%;
+    background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.9), transparent);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .v-streak.main {
+    left: 50%;
+    transform: translateX(-50%);
+    animation: vStreakDown 0.45s cubic-bezier(0.1, 0.9, 0.2, 1) 0.04s forwards;
+  }
+
+  .v-streak.side-l {
+    left: 32%;
+    height: 24%;
+    opacity: 0;
+    animation: vStreakUp 0.42s cubic-bezier(0.1, 0.9, 0.2, 1) 0.12s forwards;
+  }
+
+  .v-streak.side-r {
+    left: 68%;
+    height: 24%;
+    opacity: 0;
+    animation: vStreakDown 0.42s cubic-bezier(0.1, 0.9, 0.2, 1) 0.14s forwards;
+  }
+
+  /* Logo Wrapper (Side-by-Side default) */
+  .logo-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: min(5.2vw, 3.4vh);
+    max-width: 88%;
+    animation:
+      cameraImpact 0.35s cubic-bezier(0.22, 1, 0.36, 1) 0.64s both,
+      introFadeOut 0.65s ease-in 3.45s forwards;
+  }
+
+  /* Stacked Mobile Splash Layout */
+  .logo-wrap.stacked {
+    flex-direction: column;
+    gap: min(5.5vw, 3.2vh);
+    text-align: center;
+  }
+
+  .icon-box {
+    position: relative;
+    width: min(25vw, 15vh);
+    aspect-ratio: 170 / 145;
+    flex-shrink: 0;
+  }
+
+  .logo-wrap.stacked .icon-box {
+    width: min(38vw, 22vh);
+  }
+
+  .icon-box svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  .s-top {
+    animation: whipTop 0.62s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
+  }
+
+  .s-bottom {
+    animation: whipBottom 0.62s cubic-bezier(0.16, 1, 0.3, 1) 0.20s both;
+  }
+
+  .s-connector {
+    stroke-dasharray: 40;
+    stroke-dashoffset: 40;
+    animation: drawConnector 0.3s ease-out 0.56s forwards;
+  }
+
+  .wordmark {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.05;
+    color: #ffffff;
+    font-weight: 400;
+    font-size: min(8.2vw, 5vh);
+    letter-spacing: 0.015em;
+  }
+
+  .logo-wrap.stacked .wordmark {
+    font-size: min(9.5vw, 5.6vh);
+    align-items: center;
+  }
+
+  .line-mask {
+    overflow: hidden;
+    padding-bottom: 0.08em;
+    margin-bottom: -0.08em;
+  }
+
+  .line-1 {
+    display: inline-block;
+    animation: textRevealUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.58s both;
+  }
+
+  .line-2 {
+    display: inline-block;
+    animation: textRevealUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.70s both;
+  }
+
+  /* Custom Exact PNG Mode */
+  .custom-logo-wrap {
+    position: relative;
+    width: min(90vw, 52vh);
+    display: none;
+    animation:
+      cameraImpact 0.35s cubic-bezier(0.22, 1, 0.36, 1) 0.64s both,
+      introFadeOut 0.65s ease-in 3.45s forwards;
+  }
+
+  .custom-layer {
+    width: 100%;
+    display: block;
+    mix-blend-mode: lighten;
+  }
+
+  .custom-layer.overlay {
+    position: absolute;
+    inset: 0;
+  }
+
+  .clip-icon-top    { clip-path: inset(0 60% 50.2% 0); animation: whipTop 0.62s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both; }
+  .clip-icon-bottom { clip-path: inset(49.8% 60% 0 0); animation: whipBottom 0.62s cubic-bezier(0.16, 1, 0.3, 1) 0.20s both; }
+  .clip-text-1      { clip-path: inset(0 0 45.8% 40%); animation: textRevealUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.58s both; }
+  .clip-text-2      { clip-path: inset(54.2% 0 0 40%); animation: textRevealUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.70s both; }
+
+  /* Subtle radial energy pulse on snap */
+  .pulse-ring {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255, 255, 255, 0.45);
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0;
+    animation: impactPulse 0.75s cubic-bezier(0.1, 0.9, 0.2, 1) 0.64s forwards;
+    pointer-events: none;
+  }
+
+  /* Specular diagonal sheen */
+  .sheen {
+    position: absolute;
+    inset: -20%;
+    background: linear-gradient(
+      115deg,
+      transparent 38%,
+      rgba(255, 255, 255, 0.14) 47%,
+      rgba(255, 255, 255, 0.38) 50%,
+      rgba(255, 255, 255, 0.14) 53%,
+      transparent 62%
+    );
+    mix-blend-mode: screen;
+    transform: translateX(-125%);
+    animation: sheenSweep 0.85s ease-in-out 1.4s forwards;
+    pointer-events: none;
+  }
+
+  /* Controls */
+  .controls {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    width: 92vw;
+    opacity: 0;
+    animation: showBtn 0.4s ease 4.1s forwards;
+    z-index: 20;
+  }
+
+  .btn {
+    padding: 8px 13px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #d4d4d4;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 6px;
+    font-family: inherit;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    transition: background 0.2s, color 0.2s;
+  }
+  .btn:hover {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+  }
+
+  #fileInput { display: none; }
+
+  @keyframes vStreakDown {
+    0%   { transform: translate(-50%, -110vh) scaleY(0.5); opacity: 0; }
+    35%  { opacity: 0.9; }
+    100% { transform: translate(-50%, 110vh) scaleY(1.5); opacity: 0; }
+  }
+
+  @keyframes vStreakUp {
+    0%   { transform: translateY(110vh) scaleY(0.5); opacity: 0; }
+    35%  { opacity: 0.6; }
+    100% { transform: translateY(-110vh) scaleY(1.4); opacity: 0; }
+  }
+
+  @keyframes whipTop {
+    0%   { opacity: 0; transform: translate(-55px, -65px) skewX(-18deg); }
+    100% { opacity: 1; transform: translate(0, 0) skewX(0deg); }
+  }
+
+  @keyframes whipBottom {
+    0%   { opacity: 0; transform: translate(55px, 65px) skewX(-18deg); }
+    100% { opacity: 1; transform: translate(0, 0) skewX(0deg); }
+  }
+
+  @keyframes drawConnector {
+    to { stroke-dashoffset: 0; }
+  }
+
+  @keyframes cameraImpact {
+    0%   { transform: scale(1); }
+    35%  { transform: scale(1.03); }
+    100% { transform: scale(1); }
+  }
+
+  @keyframes impactPulse {
+    0%   { transform: translate(-50%, -50%) scale(0.3); opacity: 0.65; }
+    100% { transform: translate(-50%, -50%) scale(11); opacity: 0; }
+  }
+
+  @keyframes textRevealUp {
+    0%   { opacity: 0; transform: translateY(28px); }
+    100% { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes sheenSweep {
+    0%   { transform: translateX(-125%); }
+    100% { transform: translateX(125%); }
+  }
+
+  @keyframes introFadeOut {
+    0%   { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.03); }
+  }
+
+  @keyframes showBtn {
+    to { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="v-streak main"></div>
+    <div class="v-streak side-l"></div>
+    <div class="v-streak side-r"></div>
+    <div class="pulse-ring"></div>
+
+    <!-- Vector Logo -->
+    <div class="logo-wrap" id="vectorLogo">
+      <div class="icon-box">
+        <svg viewBox="0 0 170 145" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="darkLobeGrad" x1="10" y1="95" x2="120" y2="10" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#131313"/>
+              <stop offset="65%" stop-color="#191919"/>
+              <stop offset="100%" stop-color="#1d1d1d" stop-opacity="0"/>
+            </linearGradient>
+            <linearGradient id="topRimGrad" x1="65" y1="5" x2="142" y2="5" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+              <stop offset="45%" stop-color="#ffffff" stop-opacity="0.75"/>
+              <stop offset="100%" stop-color="#ffffff" stop-opacity="1"/>
+            </linearGradient>
+            <linearGradient id="innerRimGrad" x1="6" y1="88" x2="102" y2="16" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#ffffff" stop-opacity="0.3"/>
+              <stop offset="28%" stop-color="#ffffff" stop-opacity="0.95"/>
+              <stop offset="62%" stop-color="#ffffff" stop-opacity="1"/>
+              <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+
+          <g class="s-top">
+            <path d="M 142 5 C 98 3, 66 7, 44 26 C 26 42, 12 60, 5 74 C 1 83, 5 96, 18 96 L 42 96 C 50 96, 54 88, 62 74 C 72 56, 86 34, 104 18 C 116 8, 128 6, 142 5 Z"
+                  fill="url(#darkLobeGrad)"/>
+            <path d="M 68 6 C 95 4, 122 4, 142 5 C 126 6, 108 6, 88 7 Z"
+                  fill="url(#topRimGrad)"/>
+            <path d="M 5 74 C 1 83, 5 96, 18 96 L 42 96 C 50 96, 54 88, 62 74 C 72 56, 86 34, 104 18"
+                  stroke="url(#innerRimGrad)" stroke-width="1.6" stroke-linecap="round"/>
+          </g>
+
+          <line class="s-connector" x1="65" y1="68" x2="97" y2="68" stroke="#ffffff" stroke-width="1.4" />
+
+          <g class="s-bottom">
+            <path d="M 96 68 L 162 68 C 146 96, 131 119, 107 133 C 86 144, 52 142, 20 140 C 47 136, 68 117, 82 93 C 89 81, 93 74, 96 68 Z"
+                  fill="#ffffff"/>
+          </g>
+        </svg>
+      </div>
+
+      <div class="wordmark">
+        <div class="line-mask"><span class="line-1">Speedy</span></div>
+        <div class="line-mask"><span class="line-2">Studio</span></div>
+      </div>
+
+      <div class="sheen"></div>
+    </div>
+
+    <!-- Custom Exact PNG Mode -->
+    <div class="custom-logo-wrap" id="customLogo">
+      <img class="custom-layer clip-icon-top" alt="" />
+      <img class="custom-layer overlay clip-icon-bottom" alt="" />
+      <img class="custom-layer overlay clip-text-1" alt="" />
+      <img class="custom-layer overlay clip-text-2" alt="" />
+      <div class="sheen"></div>
+    </div>
+  </div>
+
+  <div class="controls" id="controls">
+    <button class="btn" onclick="replay()">Replay</button>
+    <button class="btn" id="layoutBtn" onclick="toggleLayout()">Layout: Side-by-Side</button>
+    <button class="btn" id="frameBtn" onclick="toggleFrame()">9:16 Frame: Off</button>
+    <button class="btn" onclick="document.getElementById('fileInput').click()">Load PNG</button>
+    <input type="file" id="fileInput" accept="image/*" />
+  </div>
+
+  <script>
+    let customImgSrc = null;
+    let isStacked = false;
+    let isPhoneFrame = window.innerWidth > window.innerHeight; // Auto-enable 9:16 frame on desktop
+
+    function applyState(stageEl) {
+      stageEl.classList.toggle('phone-frame', isPhoneFrame);
+
+      const vectorEl = stageEl.querySelector('#vectorLogo');
+      const customEl = stageEl.querySelector('#customLogo');
+
+      vectorEl.classList.toggle('stacked', isStacked);
+
+      if (customImgSrc) {
+        vectorEl.style.display = 'none';
+        customEl.style.display = 'block';
+        customEl.querySelectorAll('img').forEach(img => img.src = customImgSrc);
+      } else {
+        vectorEl.style.display = 'flex';
+        customEl.style.display = 'none';
+      }
+
+      document.getElementById('layoutBtn').textContent =
+        isStacked ? 'Layout: Stacked' : 'Layout: Side-by-Side';
+      document.getElementById('frameBtn').textContent =
+        isPhoneFrame ? '9:16 Frame: On' : '9:16 Frame: Off';
+    }
+
+    function replay() {
+      const stage = document.getElementById('stage');
+      const clone = stage.cloneNode(true);
+      stage.parentNode.replaceChild(clone, stage);
+      applyState(clone);
+
+      // Hide controls again until intro finishes
+      const controls = document.getElementById('controls');
+      controls.style.animation = 'none';
+      controls.offsetHeight;
+      controls.style.animation = 'showBtn 0.4s ease 4.1s forwards';
+    }
+
+    function toggleLayout() {
+      customImgSrc = null; // Layout switch uses vector mode
+      isStacked = !isStacked;
+      replay();
+    }
+
+    function toggleFrame() {
+      isPhoneFrame = !isPhoneFrame;
+      applyState(document.getElementById('stage'));
+    }
+
+    document.getElementById('fileInput').onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        customImgSrc = ev.target.result;
+        replay();
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.addEventListener('dragover', e => e.preventDefault());
+    window.addEventListener('drop', e => {
+      e.preventDefault();
+      const file = e.dataTransfer.files[0];
+      if (!file || !file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        customImgSrc = ev.target.result;
+        replay();
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Initialize state on load
+    applyState(document.getElementById('stage'));
+  </script>
+</body>
+</html>

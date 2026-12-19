@@ -1,0 +1,6 @@
+{
+  "name": "Mango Hop: Jungle Dash",
+  "description": "A vibrant 3D cartoon tropical jungle platformer adventure starring Mango, an energetic orange hero leaping across floating platforms, dodging spinning traps, and collecting golden coins.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

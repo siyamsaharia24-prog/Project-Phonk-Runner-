@@ -1,0 +1,1147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Low-Poly Asset Studio v2 (.GLB Exporter)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+    }
+    aside {
+      width: 320px;
+      background: #1e293b;
+      border-right: 1px solid #334155;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      overflow-y: auto;
+    }
+    h1 { font-size: 1.12rem; font-weight: 700; margin-bottom: 4px; color: #38bdf8; }
+    .sub { font-size: 0.78rem; color: #94a3b8; margin-bottom: 12px; }
+    .search-box {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 0.84rem;
+      margin-bottom: 10px;
+      outline: none;
+    }
+    .search-box:focus { border-color: #38bdf8; }
+    .btn-all {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-bottom: 12px;
+      transition: transform 0.1s, opacity 0.15s;
+    }
+    .btn-all:hover { opacity: 0.92; }
+    .btn-all:active { transform: scale(0.98); }
+    .btn-all:disabled { opacity: 0.6; cursor: wait; }
+    .category {
+      font-size: 0.71rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #64748b;
+      margin: 12px 0 6px;
+      font-weight: 700;
+    }
+    .asset-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      margin-bottom: 4px;
+      background: #0f172a66;
+      border: 1px solid transparent;
+      font-size: 0.84rem;
+    }
+    .asset-item:hover { background: #334155; }
+    .asset-item.active {
+      background: #0284c733;
+      border-color: #38bdf8;
+      color: #38bdf8;
+      font-weight: 600;
+    }
+    .mini-dl {
+      background: #334155;
+      color: #e2e8f0;
+      border: none;
+      border-radius: 4px;
+      padding: 3px 7px;
+      font-size: 0.7rem;
+      cursor: pointer;
+    }
+    .mini-dl:hover { background: #38bdf8; color: #0f172a; }
+    main { flex: 1; position: relative; display: flex; flex-direction: column; }
+    #toolbar {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 10;
+      flex-wrap: wrap;
+    }
+    .panel {
+      pointer-events: auto;
+      background: #1e293bd9;
+      backdrop-filter: blur(8px);
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn-dl {
+      background: #38bdf8;
+      color: #0f172a;
+      border: none;
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-dl:hover { background: #7dd3fc; }
+    .btn-toggle {
+      background: #334155;
+      color: #e2e8f0;
+      border: none;
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .btn-toggle.on { background: #0284c7; color: #fff; }
+    #stats { font-size: 0.78rem; color: #cbd5e1; }
+    #hint {
+      position: absolute;
+      bottom: 14px;
+      left: 16px;
+      font-size: 0.75rem;
+      color: #94a3b8;
+      background: #1e293bbb;
+      padding: 6px 10px;
+      border-radius: 6px;
+      pointer-events: none;
+    }
+    #canvas-wrap { flex: 1; width: 100%; height: 100%; }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <aside>
+    <h1>Low-Poly Asset Studio v2</h1>
+    <p class="sub">32 High-Detail PBR Models (.GLB Export)</p>
+    <input type="text" id="searchBox" class="search-box" placeholder="Filter assets (tree, grass, hut, tea, trap...)" />
+    <button class="btn-all" id="downloadAllBtn">⬇ Download All 32 (.glb)</button>
+    <div id="assetList"></div>
+  </aside>
+
+  <main>
+    <div id="toolbar">
+      <div class="panel">
+        <strong id="currentTitle">Select an asset</strong>
+        <span id="stats"></span>
+      </div>
+      <div class="panel">
+        <button class="btn-toggle" id="spinBtn">Auto-Spin</button>
+        <button class="btn-toggle" id="wireBtn">Wireframe</button>
+        <button class="btn-toggle" id="skyBtn">Daylight Sky</button>
+        <button class="btn-dl" id="downloadCurrentBtn">⬇ Download .glb</button>
+      </div>
+    </div>
+    <div id="canvas-wrap"></div>
+    <div id="hint">Left-drag: Rotate • Scroll: Zoom • Right-drag: Pan</div>
+  </main>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+    // --- Geometry & Material Helpers ---
+    function flatGeom(geom) {
+      const g = geom.index ? geom.toNonIndexed() : geom;
+      g.computeVertexNormals();
+      return g;
+    }
+
+    function mat(color, roughness = 0.78, metalness = 0.05, emissive = 0x000000, emissiveIntensity = 0, opacity = 1) {
+      const m = new THREE.MeshStandardMaterial({
+        color,
+        roughness,
+        metalness,
+        emissive,
+        emissiveIntensity,
+        flatShading: true
+      });
+      if (opacity < 1) {
+        m.transparent = true;
+        m.opacity = opacity;
+      }
+      return m;
+    }
+
+    function addPart(parent, geom, material, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1], name = 'Part') {
+      const mesh = new THREE.Mesh(flatGeom(geom), material);
+      mesh.name = name;
+      mesh.position.set(...pos);
+      mesh.rotation.set(...rot);
+      mesh.scale.set(...scale);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    function createTriPrism(width, height, depth) {
+      const shape = new THREE.Shape();
+      shape.moveTo(-width / 2, 0);
+      shape.lineTo(width / 2, 0);
+      shape.lineTo(0, height);
+      shape.closePath();
+      const geom = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+      geom.translate(0, 0, -depth / 2);
+      return geom;
+    }
+
+    function displaceRock(geom, amount = 0.28, seed = 1) {
+      const pos = geom.attributes.position;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        const kx = Math.round(v.x * 1000) / 1000;
+        const ky = Math.round(v.y * 1000) / 1000;
+        const kz = Math.round(v.z * 1000) / 1000;
+        const n = Math.sin(kx * 3.7 + ky * 5.3 + kz * 7.1 + seed * 11.3) * 0.5
+                + Math.cos(kx * 6.1 - ky * 4.2 + kz * 2.9 + seed) * 0.5;
+        v.multiplyScalar(1 + n * amount);
+        pos.setXYZ(i, v.x, v.y, v.z);
+      }
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    // ==========================
+    // 1. TREES (8 Variants)
+    // ==========================
+    function buildPineTall() {
+      const g = new THREE.Group(); g.name = 'Tree_Pine_Tall';
+      const bark = mat(0x6b3e26, 0.92);
+      const l1 = mat(0x166534, 0.85);
+      const l2 = mat(0x15803d, 0.85);
+      const l3 = mat(0x22c55e, 0.82);
+      addPart(g, new THREE.CylinderGeometry(0.14, 0.34, 1.8, 7), bark, [0, 0.9, 0]);
+      // Roots
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 2 + 0.3;
+        addPart(g, new THREE.ConeGeometry(0.16, 0.5, 5), bark, [Math.cos(a) * 0.28, 0.14, Math.sin(a) * 0.28], [0, -a, -0.5]);
+      }
+      addPart(g, new THREE.ConeGeometry(1.35, 1.65, 8), l1, [0, 2.1, 0], [0, 0.1, 0]);
+      addPart(g, new THREE.ConeGeometry(1.1, 1.45, 8), l2, [0, 2.95, 0], [0, 0.5, 0]);
+      addPart(g, new THREE.ConeGeometry(0.84, 1.25, 7), l1, [0, 3.7, 0], [0, 0.9, 0]);
+      addPart(g, new THREE.ConeGeometry(0.55, 1.05, 7), l3, [0, 4.35, 0], [0, 1.3, 0]);
+      return g;
+    }
+
+    function buildPineSnow() {
+      const g = new THREE.Group(); g.name = 'Tree_Pine_Snow';
+      const bark = mat(0x5c3a21, 0.9);
+      const pine = mat(0x1e5653, 0.85);
+      const snow = mat(0xf1f5f9, 0.65);
+      addPart(g, new THREE.CylinderGeometry(0.12, 0.22, 1.0, 7), bark, [0, 0.5, 0]);
+      const tiers = [
+        { r: 0.95, h: 1.15, y: 1.35, rot: 0.1 },
+        { r: 0.72, h: 1.0, y: 2.0, rot: 0.6 },
+        { r: 0.48, h: 0.85, y: 2.55, rot: 1.1 }
+      ];
+      tiers.forEach(t => {
+        addPart(g, new THREE.ConeGeometry(t.r, t.h, 7), pine, [0, t.y, 0], [0, t.rot, 0]);
+        addPart(g, new THREE.ConeGeometry(t.r * 0.78, t.h * 0.55, 7), snow, [0, t.y + t.h * 0.26, 0], [0, t.rot, 0]);
+      });
+      return g;
+    }
+
+    function buildOakTree(name, barkCol, colA, colB, colC, scale = 1.0) {
+      const g = new THREE.Group(); g.name = name;
+      const bark = mat(barkCol, 0.9);
+      const leafA = mat(colA, 0.85);
+      const leafB = mat(colB, 0.85);
+      const leafC = mat(colC, 0.85);
+      addPart(g, new THREE.CylinderGeometry(0.2 * scale, 0.36 * scale, 1.8 * scale, 7), bark, [0, 0.9 * scale, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.09 * scale, 0.14 * scale, 1.0 * scale, 6), bark, [0.38 * scale, 1.7 * scale, 0.12 * scale], [0.1, 0, -0.7]);
+      addPart(g, new THREE.CylinderGeometry(0.08 * scale, 0.13 * scale, 0.9 * scale, 6), bark, [-0.36 * scale, 1.65 * scale, -0.15 * scale], [-0.15, 0, 0.65]);
+      addPart(g, new THREE.IcosahedronGeometry(1.0 * scale, 1), leafA, [0, 2.55 * scale, 0], [0.2, 0.4, 0], [1.15, 0.9, 1.1]);
+      addPart(g, new THREE.IcosahedronGeometry(0.72 * scale, 1), leafB, [0.72 * scale, 2.25 * scale, 0.28 * scale]);
+      addPart(g, new THREE.IcosahedronGeometry(0.68 * scale, 1), leafC, [-0.68 * scale, 2.2 * scale, -0.25 * scale]);
+      addPart(g, new THREE.IcosahedronGeometry(0.62 * scale, 1), leafB, [0.1 * scale, 3.0 * scale, -0.42 * scale]);
+      addPart(g, new THREE.IcosahedronGeometry(0.55 * scale, 1), leafC, [-0.15 * scale, 2.4 * scale, 0.62 * scale]);
+      return g;
+    }
+
+    function buildSakuraTree() {
+      const g = buildOakTree('Tree_Sakura', 0x4a2c2a, 0xf472b6, 0xf9a8d4, 0xfbcfe8, 0.95);
+      // Fallen blossom petals around base
+      const petal = mat(0xf472b6, 0.7);
+      for (let i = 0; i < 8; i++) {
+        const a = i * 0.8 + 0.2;
+        const dist = 0.55 + (i % 3) * 0.35;
+        addPart(g, new THREE.BoxGeometry(0.14, 0.03, 0.1), petal, [Math.cos(a) * dist, 0.015, Math.sin(a) * dist], [0, a, 0]);
+      }
+      return g;
+    }
+
+    function buildPalmTree() {
+      const g = new THREE.Group(); g.name = 'Tree_Palm';
+      const trunk = mat(0x8c5a32, 0.9);
+      const frondA = mat(0x22c55e, 0.8);
+      const frondB = mat(0x16a34a, 0.8);
+      const coconut = mat(0x5c3317, 0.85);
+
+      let cx = 0, cy = 0, tilt = 0;
+      for (let i = 0; i < 7; i++) {
+        const rBot = 0.24 - i * 0.02;
+        const rTop = 0.22 - i * 0.02;
+        const h = 0.55;
+        tilt += 0.055;
+        const nx = cx + Math.sin(tilt) * (h * 0.5);
+        const ny = cy + Math.cos(tilt) * (h * 0.5);
+        addPart(g, new THREE.CylinderGeometry(rTop, rBot, h + 0.04, 7), trunk, [nx, ny, 0], [0, 0, -tilt]);
+        cx += Math.sin(tilt) * h;
+        cy += Math.cos(tilt) * h;
+      }
+
+      // Coconuts under crown
+      for (let i = 0; i < 3; i++) {
+        const a = (i * Math.PI * 2) / 3;
+        addPart(g, new THREE.IcosahedronGeometry(0.16, 0), coconut, [cx + Math.cos(a) * 0.18, cy - 0.12, Math.sin(a) * 0.18]);
+      }
+
+      // 6 Arched Fronds
+      for (let i = 0; i < 6; i++) {
+        const angle = (i * Math.PI * 2) / 6;
+        const pivot = new THREE.Group();
+        pivot.position.set(cx, cy, 0);
+        pivot.rotation.y = angle;
+        const fMat = i % 2 === 0 ? frondA : frondB;
+        addPart(pivot, new THREE.BoxGeometry(0.38, 0.06, 0.85), fMat, [0, 0.14, 0.45], [-0.25, 0, 0]);
+        addPart(pivot, new THREE.BoxGeometry(0.46, 0.05, 0.85), fMat, [0, 0.12, 1.15], [0.22, 0, 0]);
+        addPart(pivot, new THREE.ConeGeometry(0.22, 0.75, 4), fMat, [0, -0.22, 1.72], [2.1, 0, 0], [1.0, 1.0, 0.25]);
+        g.add(pivot);
+      }
+      return g;
+    }
+
+    function buildAcaciaTree() {
+      const g = new THREE.Group(); g.name = 'Tree_Acacia';
+      const bark = mat(0x785233, 0.92);
+      const leaf1 = mat(0x4d7c0f, 0.85);
+      const leaf2 = mat(0x65a30d, 0.85);
+      addPart(g, new THREE.CylinderGeometry(0.2, 0.34, 1.9, 7), bark, [0, 0.95, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.08, 0.13, 1.3, 6), bark, [0.55, 2.0, 0.2], [0.15, 0, -0.85]);
+      addPart(g, new THREE.CylinderGeometry(0.08, 0.13, 1.2, 6), bark, [-0.52, 1.95, -0.25], [-0.2, 0, 0.85]);
+      addPart(g, new THREE.CylinderGeometry(0.07, 0.11, 1.0, 6), bark, [0, 2.05, 0.45], [0.75, 0, 0]);
+      // Wide layered canopy
+      addPart(g, new THREE.CylinderGeometry(1.5, 1.75, 0.48, 9), leaf1, [0.1, 2.65, 0]);
+      addPart(g, new THREE.CylinderGeometry(1.0, 1.25, 0.4, 8), leaf2, [-0.85, 2.45, -0.3]);
+      addPart(g, new THREE.CylinderGeometry(0.9, 1.15, 0.38, 8), leaf2, [0.95, 2.5, 0.35]);
+      return g;
+    }
+
+    function buildBerryBush() {
+      const g = new THREE.Group(); g.name = 'Tree_Bush_Berry';
+      const bush1 = mat(0x16a34a, 0.85);
+      const bush2 = mat(0x22c55e, 0.85);
+      const berry = mat(0xef4444, 0.4, 0.1);
+      addPart(g, new THREE.IcosahedronGeometry(0.55, 1), bush1, [0, 0.42, 0], [0.2, 0.1, 0], [1.15, 0.85, 1.15]);
+      addPart(g, new THREE.IcosahedronGeometry(0.42, 1), bush2, [0.42, 0.34, 0.2]);
+      addPart(g, new THREE.IcosahedronGeometry(0.38, 1), bush2, [-0.38, 0.3, -0.22]);
+      addPart(g, new THREE.IcosahedronGeometry(0.34, 1), bush1, [-0.15, 0.62, 0.18]);
+      const pts = [[0.35, 0.58, 0.42], [-0.28, 0.65, 0.32], [0.12, 0.82, -0.15], [0.58, 0.4, -0.15], [-0.48, 0.38, 0.12]];
+      pts.forEach(p => addPart(g, new THREE.IcosahedronGeometry(0.075, 0), berry, p));
+      return g;
+    }
+
+    // ==========================
+    // 2. GRASS & GROUND FOLIAGE
+    // ==========================
+    function addGrassBlade(parent, material, x, z, height, tiltX, tiltZ, rotY) {
+      const blade = new THREE.Group();
+      blade.position.set(x, 0, z);
+      blade.rotation.set(tiltX, rotY, tiltZ);
+      addPart(blade, new THREE.ConeGeometry(0.065, height, 4), material, [0, height / 2, 0], [0, 0, 0], [1, 1, 0.25]);
+      parent.add(blade);
+    }
+
+    function buildGrassTuft() {
+      const g = new THREE.Group(); g.name = 'Grass_Tuft';
+      const g1 = mat(0x22c55e, 0.82);
+      const g2 = mat(0x4ade80, 0.82);
+      for (let i = 0; i < 14; i++) {
+        const a = (i * Math.PI * 2) / 14 + (i % 2) * 0.15;
+        const r = 0.05 + (i % 3) * 0.1;
+        const h = 0.32 + (i % 4) * 0.12;
+        addGrassBlade(g, i % 2 === 0 ? g1 : g2, Math.cos(a) * r, Math.sin(a) * r, h, 0.22 + (i % 3) * 0.12, 0, a);
+      }
+      return g;
+    }
+
+    function buildGrassFlowers() {
+      const g = buildGrassTuft(); g.name = 'Grass_Flowers';
+      const stemMat = mat(0x16a34a, 0.85);
+      const flowerColors = [0xfacc15, 0xf472b6, 0xf8fafc, 0xfb923c];
+      const spots = [[-0.2, 0.15, 0.45], [0.22, -0.1, 0.52], [0.05, 0.25, 0.4], [-0.15, -0.22, 0.48], [0.18, 0.18, 0.38]];
+      spots.forEach(([x, z, h], idx) => {
+        addPart(g, new THREE.CylinderGeometry(0.015, 0.02, h, 5), stemMat, [x, h / 2, z]);
+        const petalMat = mat(flowerColors[idx % flowerColors.length], 0.55);
+        addPart(g, new THREE.IcosahedronGeometry(0.075, 0), petalMat, [x, h + 0.03, z], [0, idx, 0], [1.2, 0.65, 1.2]);
+      });
+      return g;
+    }
+
+    function buildTallReeds() {
+      const g = new THREE.Group(); g.name = 'Grass_Tall_Reeds';
+      const green = mat(0x4d7c0f, 0.85);
+      const dry = mat(0xa3e635, 0.82);
+      const cattail = mat(0x713f12, 0.9);
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI * 2) / 12;
+        const r = 0.08 + (i % 3) * 0.12;
+        const h = 0.85 + (i % 4) * 0.25;
+        addGrassBlade(g, i % 2 === 0 ? green : dry, Math.cos(a) * r, Math.sin(a) * r, h, 0.15, 0, a);
+      }
+      for (const [x, z, h] of [[0.08, 0.05, 1.35], [-0.12, -0.06, 1.2], [0.02, -0.14, 1.45]]) {
+        addPart(g, new THREE.CylinderGeometry(0.02, 0.025, h, 5), green, [x, h / 2, z]);
+        addPart(g, new THREE.CylinderGeometry(0.045, 0.045, 0.26, 6), cattail, [x, h - 0.18, z]);
+      }
+      return g;
+    }
+
+    // ==========================
+    // 3. HUTS, TEA STALL & BUILDINGS
+    // ==========================
+    function buildVillageHut() {
+      const g = new THREE.Group(); g.name = 'Hut_Village';
+      const plinth = mat(0x9a6b4c, 0.92);
+      const mudWall = mat(0xe6ccb2, 0.9);
+      const bamboo = mat(0x8b5e34, 0.88);
+      const thatch = mat(0xd4a338, 0.92);
+      const thatchDark = mat(0xb88628, 0.92);
+      const woodDoor = mat(0x5c3a21, 0.88);
+      const clayPot = mat(0xc2410c, 0.78);
+
+      // Raised plinth + step
+      addPart(g, new THREE.BoxGeometry(3.3, 0.28, 3.1), plinth, [0, 0.14, 0]);
+      addPart(g, new THREE.BoxGeometry(1.1, 0.14, 0.45), plinth, [0, 0.07, 1.72]);
+      // Main mud/bamboo walls
+      addPart(g, new THREE.BoxGeometry(2.7, 1.65, 2.5), mudWall, [0, 1.1, 0]);
+      for (const x of [-1.36, 1.36]) {
+        for (const z of [-1.26, 1.26]) {
+          addPart(g, new THREE.CylinderGeometry(0.07, 0.07, 1.75, 6), bamboo, [x, 1.12, z]);
+        }
+      }
+      // Door & Side Shuttered Window
+      addPart(g, new THREE.BoxGeometry(0.75, 1.25, 0.1), woodDoor, [0, 0.9, 1.27]);
+      addPart(g, new THREE.BoxGeometry(0.86, 0.08, 0.14), bamboo, [0, 1.55, 1.28]);
+      addPart(g, new THREE.BoxGeometry(0.1, 0.65, 0.65), woodDoor, [1.37, 1.2, 0]);
+      addPart(g, new THREE.BoxGeometry(0.1, 0.65, 0.65), woodDoor, [-1.37, 1.2, 0]);
+
+      // Pitched Thatched Roof + Triangular Gables
+      addPart(g, createTriPrism(2.7, 1.15, 2.5), mudWall, [0, 1.925, 0]);
+      addPart(g, new THREE.BoxGeometry(2.05, 0.16, 3.25), thatch, [-0.84, 2.42, 0], [0, 0, 0.7]);
+      addPart(g, new THREE.BoxGeometry(2.05, 0.16, 3.25), thatch, [0.84, 2.42, 0], [0, 0, -0.7]);
+      addPart(g, new THREE.CylinderGeometry(0.12, 0.12, 3.35, 6), thatchDark, [0, 3.12, 0], [Math.PI / 2, 0, 0]);
+
+      // Porch overhang poles + Clay pot & Stool
+      addPart(g, new THREE.CylinderGeometry(0.05, 0.06, 1.85, 6), bamboo, [-1.35, 1.05, 1.48]);
+      addPart(g, new THREE.CylinderGeometry(0.05, 0.06, 1.85, 6), bamboo, [1.35, 1.05, 1.48]);
+      addPart(g, new THREE.IcosahedronGeometry(0.22, 1), clayPot, [0.85, 0.48, 1.42], [0, 0, 0], [1, 1.1, 1]);
+      addPart(g, new THREE.CylinderGeometry(0.12, 0.15, 0.1, 7), clayPot, [0.85, 0.7, 1.42]);
+      addPart(g, new THREE.BoxGeometry(0.45, 0.06, 0.35), woodDoor, [-0.85, 0.52, 1.42]);
+      for (const lx of [-0.16, 0.16]) {
+        addPart(g, new THREE.CylinderGeometry(0.03, 0.03, 0.24, 5), bamboo, [-0.85 + lx, 0.38, 1.42]);
+      }
+      return g;
+    }
+
+    function buildTeaStall() {
+      const g = new THREE.Group(); g.name = 'Tea_Stall';
+      const wood = mat(0x925e36, 0.88);
+      const tealWall = mat(0x0f766e, 0.82);
+      const tinRoof = mat(0x94a3b8, 0.48, 0.55);
+      const tinRust = mat(0xb45309, 0.75, 0.3);
+      const clothRed = mat(0xdc2626, 0.85);
+      const silver = mat(0xe2e8f0, 0.25, 0.85);
+      const glass = mat(0xbae6fd, 0.15, 0.1, 0x000000, 0, 0.65);
+      const ember = mat(0xf97316, 0.4, 0, 0xea580c, 1.2);
+      const yellow = mat(0xfacc15, 0.6);
+      const green = mat(0x22c55e, 0.6);
+
+      // Raised wooden floor deck
+      addPart(g, new THREE.BoxGeometry(3.0, 0.18, 2.2), wood, [0, 0.09, 0]);
+      // Back wall & half side walls
+      addPart(g, new THREE.BoxGeometry(2.9, 2.05, 0.1), tealWall, [0, 1.2, -1.02]);
+      addPart(g, new THREE.BoxGeometry(0.1, 1.9, 1.6), tealWall, [-1.42, 1.12, -0.25]);
+      addPart(g, new THREE.BoxGeometry(0.1, 1.9, 1.6), tealWall, [1.42, 1.12, -0.25]);
+      // 4 Timber support posts
+      for (const x of [-1.4, 1.4]) {
+        for (const z of [-1.0, 0.98]) {
+          addPart(g, new THREE.BoxGeometry(0.1, 2.35, 0.1), wood, [x, 1.32, z]);
+        }
+      }
+
+      // Sloped corrugated tin roof
+      addPart(g, new THREE.BoxGeometry(3.3, 0.08, 2.6), tinRoof, [0, 2.42, 0], [0.16, 0, 0]);
+      for (let x = -1.45; x <= 1.46; x += 0.36) {
+        addPart(g, new THREE.BoxGeometry(0.08, 0.11, 2.62), tinRust, [x, 2.43, 0], [0.16, 0, 0]);
+      }
+
+      // Front serving counter + cloth skirt
+      addPart(g, new THREE.BoxGeometry(2.7, 0.1, 0.58), wood, [0, 1.0, 0.72]);
+      addPart(g, new THREE.BoxGeometry(2.65, 0.82, 0.48), wood, [0, 0.55, 0.72]);
+      addPart(g, new THREE.BoxGeometry(2.68, 0.25, 0.05), clothRed, [0, 0.82, 0.98]);
+
+      // Stove (Chula) + Embers + Shiny Tea Kettle + Steam
+      addPart(g, new THREE.CylinderGeometry(0.24, 0.28, 0.26, 8), tinRust, [-0.75, 1.18, 0.72]);
+      addPart(g, new THREE.CylinderGeometry(0.15, 0.15, 0.06, 7), ember, [-0.75, 1.31, 0.72]);
+      addPart(g, new THREE.CylinderGeometry(0.18, 0.22, 0.26, 9), silver, [-0.75, 1.46, 0.72]);
+      addPart(g, new THREE.ConeGeometry(0.07, 0.16, 6), silver, [-0.75, 1.66, 0.72]);
+      addPart(g, new THREE.CylinderGeometry(0.03, 0.05, 0.24, 6), silver, [-0.55, 1.5, 0.72], [0, 0, -0.75]);
+
+      // Glass Biscuit Jar + Teacups
+      addPart(g, new THREE.CylinderGeometry(0.16, 0.16, 0.34, 8), glass, [0.1, 1.22, 0.75]);
+      addPart(g, new THREE.CylinderGeometry(0.13, 0.13, 0.22, 7), yellow, [0.1, 1.18, 0.75]);
+      addPart(g, new THREE.CylinderGeometry(0.17, 0.17, 0.06, 8), clothRed, [0.1, 1.41, 0.75]);
+      for (const cx of [0.55, 0.75, 0.95]) {
+        addPart(g, new THREE.CylinderGeometry(0.06, 0.045, 0.11, 7), silver, [cx, 1.11, 0.78]);
+      }
+
+      // Hanging Bananas & Snack Packets from front roof beam
+      for (let i = 0; i < 4; i++) {
+        const px = -0.95 + i * 0.28;
+        const pMat = [clothRed, yellow, green, clothRed][i];
+        addPart(g, new THREE.BoxGeometry(0.18, 0.24, 0.06), pMat, [px, 2.02, 0.98], [0, 0, (i % 2 ? 0.06 : -0.06)]);
+      }
+      for (let b = 0; b < 3; b++) {
+        addPart(g, new THREE.CylinderGeometry(0.04, 0.05, 0.28, 6), yellow, [0.85 + b * 0.09, 2.05, 0.98], [0.25, 0, 0.2]);
+      }
+
+      // Customer Wooden Bench in Front
+      addPart(g, new THREE.BoxGeometry(2.2, 0.08, 0.45), wood, [0, 0.46, 1.58]);
+      for (const bx of [-0.9, 0.9]) {
+        addPart(g, new THREE.BoxGeometry(0.09, 0.44, 0.4), wood, [bx, 0.22, 1.58]);
+      }
+      return g;
+    }
+
+    function buildShopBuilding() {
+      const g = new THREE.Group(); g.name = 'Building_Shop';
+      const brick = mat(0xfb7185, 0.85);
+      const trim = mat(0xf8fafc, 0.8);
+      const glass = mat(0x38bdf8, 0.2, 0.5);
+      const wood = mat(0x78350f, 0.85);
+      const red = mat(0xef4444, 0.65);
+      const sign = mat(0xfacc15, 0.5, 0, 0xf59e0b, 0.3);
+
+      addPart(g, new THREE.BoxGeometry(3.6, 3.3, 3.2), brick, [0, 1.65, 0]);
+      addPart(g, new THREE.BoxGeometry(3.85, 0.25, 3.45), trim, [0, 3.35, 0]);
+      // Storefront window & door
+      addPart(g, new THREE.BoxGeometry(1.75, 1.5, 0.12), glass, [-0.55, 1.15, 1.6]);
+      addPart(g, new THREE.BoxGeometry(0.85, 1.95, 0.12), wood, [1.05, 0.98, 1.6]);
+      // Striped Awning
+      for (let i = 0; i < 6; i++) {
+        const w = 3.2 / 6;
+        addPart(g, new THREE.BoxGeometry(w, 0.14, 0.95), i % 2 === 0 ? red : trim, [-1.6 + w * 0.5 + i * w, 2.2, 1.98], [0.35, 0, 0]);
+      }
+      // Roof Signboard
+      addPart(g, new THREE.BoxGeometry(2.4, 0.68, 0.18), sign, [0, 3.85, 1.35]);
+      return g;
+    }
+
+    function buildCityBuilding() {
+      const g = new THREE.Group(); g.name = 'Building_City';
+      const wall = mat(0xe2e8f0, 0.85);
+      const trim = mat(0x64748b, 0.8);
+      const door = mat(0x7c2d12, 0.75);
+      const awning = mat(0x0284c7, 0.7);
+      const winLit = mat(0xfef08a, 0.3, 0, 0xfde047, 0.35);
+      const winDark = mat(0x38bdf8, 0.25, 0.4);
+
+      addPart(g, new THREE.BoxGeometry(3.8, 7.2, 3.8), wall, [0, 3.6, 0]);
+      addPart(g, new THREE.BoxGeometry(4.05, 0.35, 4.05), trim, [0, 7.25, 0]);
+      addPart(g, new THREE.BoxGeometry(4.0, 0.3, 4.0), trim, [0, 0.15, 0]);
+      addPart(g, new THREE.BoxGeometry(0.95, 1.5, 0.12), door, [0, 0.9, 1.92]);
+      addPart(g, new THREE.BoxGeometry(1.4, 0.18, 0.7), awning, [0, 1.75, 2.15], [0.2, 0, 0]);
+      for (let floor = 0; floor < 3; floor++) {
+        const y = 2.6 + floor * 1.65;
+        for (const x of [-1.05, 0, 1.05]) {
+          const wMat = (floor + Math.abs(Math.round(x))) % 2 === 0 ? winLit : winDark;
+          addPart(g, new THREE.BoxGeometry(0.65, 0.95, 0.1), wMat, [x, y, 1.92]);
+          addPart(g, new THREE.BoxGeometry(0.75, 0.1, 0.18), trim, [x, y - 0.5, 1.94]);
+          addPart(g, new THREE.BoxGeometry(0.65, 0.95, 0.1), wMat, [x, y, -1.92]);
+        }
+        for (const z of [-1.0, 1.0]) {
+          addPart(g, new THREE.BoxGeometry(0.1, 0.95, 0.75), winDark, [1.92, y, z]);
+          addPart(g, new THREE.BoxGeometry(0.1, 0.95, 0.75), winLit, [-1.92, y, z]);
+        }
+      }
+      addPart(g, new THREE.BoxGeometry(1.1, 0.75, 1.1), trim, [-0.8, 7.75, -0.7]);
+      addPart(g, new THREE.CylinderGeometry(0.05, 0.08, 1.4, 6), trim, [1.1, 8.0, 1.0]);
+      return g;
+    }
+
+    function buildTowerBuilding() {
+      const g = new THREE.Group(); g.name = 'Building_Tower';
+      const concrete = mat(0x475569, 0.8);
+      const glass = mat(0x0ea5e9, 0.2, 0.65);
+      const glow = mat(0xe0f2fe, 0.25, 0.2, 0x38bdf8, 0.35);
+      // Base + Mid + Top stepped tower
+      addPart(g, new THREE.BoxGeometry(4.2, 3.0, 4.2), concrete, [0, 1.5, 0]);
+      addPart(g, new THREE.BoxGeometry(3.6, 5.5, 3.6), glass, [0, 5.75, 0]);
+      addPart(g, new THREE.BoxGeometry(2.6, 2.5, 2.6), concrete, [0, 9.75, 0]);
+      for (let y = 3.5; y <= 8.0; y += 0.9) {
+        addPart(g, new THREE.BoxGeometry(3.7, 0.18, 3.7), concrete, [0, y, 0]);
+      }
+      addPart(g, new THREE.BoxGeometry(2.2, 0.4, 2.2), glow, [0, 10.2, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.06, 0.14, 2.4, 6), concrete, [0, 12.2, 0]);
+      return g;
+    }
+
+    // ==========================
+    // 4. ROCKS & FENCES
+    // ==========================
+    function buildRock() {
+      const g = new THREE.Group(); g.name = 'Rock_Boulder';
+      const rock1 = mat(0x7d8597, 0.92);
+      const rock2 = mat(0x646c7a, 0.92);
+      const moss = mat(0x4d7c0f, 0.9);
+      addPart(g, displaceRock(new THREE.IcosahedronGeometry(0.9, 1), 0.26, 2), rock1, [0, 0.62, 0], [0.2, 0.5, 0], [1.2, 0.82, 1.0]);
+      addPart(g, displaceRock(new THREE.IcosahedronGeometry(0.42, 1), 0.2, 4), moss, [0.1, 1.12, 0.05], [0, 0, 0], [1.1, 0.35, 0.9]);
+      addPart(g, displaceRock(new THREE.IcosahedronGeometry(0.48, 1), 0.25, 5), rock2, [0.85, 0.3, 0.35], [0.4, 1.0, 0], [1.1, 0.75, 0.9]);
+      addPart(g, displaceRock(new THREE.IcosahedronGeometry(0.32, 0), 0.2, 9), rock1, [-0.75, 0.2, -0.3]);
+      return g;
+    }
+
+    function buildCliffRock() {
+      const g = new THREE.Group(); g.name = 'Rock_Cliff';
+      const slate = mat(0x475569, 0.92);
+      const lightSlate = mat(0x64748b, 0.9);
+      addPart(g, displaceRock(new THREE.CylinderGeometry(0.45, 1.1, 2.8, 7), 0.2, 3), slate, [0, 1.4, 0]);
+      addPart(g, displaceRock(new THREE.CylinderGeometry(0.25, 0.75, 1.8, 6), 0.22, 7), lightSlate, [0.75, 0.9, 0.35], [0.1, 0.3, -0.15]);
+      addPart(g, displaceRock(new THREE.CylinderGeometry(0.2, 0.6, 1.3, 6), 0.2, 11), slate, [-0.65, 0.65, -0.3], [-0.1, 0.5, 0.12]);
+      return g;
+    }
+
+    function buildFence() {
+      const g = new THREE.Group(); g.name = 'Fence_Wood';
+      const wood1 = mat(0xa47148, 0.88);
+      const wood2 = mat(0x8b5e34, 0.88);
+      for (const x of [-0.95, 0.95]) {
+        addPart(g, new THREE.BoxGeometry(0.16, 1.15, 0.16), wood2, [x, 0.575, 0]);
+        addPart(g, new THREE.ConeGeometry(0.12, 0.18, 4), wood2, [x, 1.24, 0], [0, Math.PI / 4, 0]);
+      }
+      addPart(g, new THREE.BoxGeometry(2.05, 0.1, 0.07), wood1, [0, 0.85, 0.06]);
+      addPart(g, new THREE.BoxGeometry(2.05, 0.1, 0.07), wood1, [0, 0.38, 0.06]);
+      for (const x of [-0.55, -0.18, 0.18, 0.55]) {
+        addPart(g, new THREE.BoxGeometry(0.14, 0.95, 0.05), wood1, [x, 0.55, 0.12]);
+        addPart(g, new THREE.ConeGeometry(0.08, 0.14, 4), wood1, [x, 1.09, 0.12], [0, Math.PI / 4, 0]);
+      }
+      return g;
+    }
+
+    function buildMetalFence() {
+      const g = new THREE.Group(); g.name = 'Fence_Metal_City';
+      const iron = mat(0x1e293b, 0.5, 0.75);
+      const stone = mat(0x94a3b8, 0.85);
+      for (const x of [-1.0, 1.0]) {
+        addPart(g, new THREE.BoxGeometry(0.28, 1.2, 0.28), stone, [x, 0.6, 0]);
+        addPart(g, new THREE.BoxGeometry(0.34, 0.1, 0.34), stone, [x, 1.24, 0]);
+      }
+      addPart(g, new THREE.BoxGeometry(1.9, 0.07, 0.07), iron, [0, 0.98, 0]);
+      addPart(g, new THREE.BoxGeometry(1.9, 0.07, 0.07), iron, [0, 0.25, 0]);
+      for (let x = -0.7; x <= 0.71; x += 0.28) {
+        addPart(g, new THREE.CylinderGeometry(0.025, 0.025, 0.95, 6), iron, [x, 0.62, 0]);
+        addPart(g, new THREE.ConeGeometry(0.045, 0.12, 4), iron, [x, 1.14, 0]);
+      }
+      return g;
+    }
+
+    // ==========================
+    // 5. SUBWAY TRAPS
+    // ==========================
+    function buildJumpBarrier() {
+      const g = new THREE.Group(); g.name = 'Trap_Barrier_Jump';
+      const metal = mat(0x334155, 0.5, 0.6);
+      const red = mat(0xef4444, 0.6);
+      const white = mat(0xf8fafc, 0.6);
+      const yellow = mat(0xfacc15, 0.5);
+      const amber = mat(0xf59e0b, 0.3, 0, 0xf97316, 1.1);
+      for (const x of [-0.95, 0.95]) {
+        addPart(g, new THREE.BoxGeometry(0.14, 0.08, 0.68), yellow, [x, 0.04, 0]);
+        addPart(g, new THREE.BoxGeometry(0.09, 1.02, 0.09), metal, [x, 0.52, -0.12], [0.22, 0, 0]);
+        addPart(g, new THREE.BoxGeometry(0.09, 1.02, 0.09), metal, [x, 0.52, 0.12], [-0.22, 0, 0]);
+        addPart(g, new THREE.CylinderGeometry(0.08, 0.09, 0.14, 8), amber, [x, 1.15, 0]);
+      }
+      const stripeCount = 6;
+      const w = 2.2 / stripeCount;
+      for (let i = 0; i < stripeCount; i++) {
+        addPart(g, new THREE.BoxGeometry(w, 0.38, 0.1), i % 2 === 0 ? red : white, [-1.1 + w * 0.5 + i * w, 0.84, 0]);
+      }
+      addPart(g, new THREE.BoxGeometry(2.26, 0.07, 0.12), yellow, [0, 1.05, 0]);
+      return g;
+    }
+
+    function buildSlideBarrier() {
+      const g = new THREE.Group(); g.name = 'Trap_Barrier_Slide';
+      const poleMat = mat(0x475569, 0.5, 0.6);
+      const baseMat = mat(0xf59e0b, 0.7);
+      const red = mat(0xdc2626, 0.6);
+      const white = mat(0xf8fafc, 0.6);
+      for (const x of [-1.05, 1.05]) {
+        addPart(g, new THREE.CylinderGeometry(0.2, 0.25, 0.22, 8), baseMat, [x, 0.11, 0]);
+        addPart(g, new THREE.CylinderGeometry(0.06, 0.06, 2.35, 8), poleMat, [x, 1.25, 0]);
+      }
+      for (let i = 0; i < 6; i++) {
+        const w = 2.3 / 6;
+        addPart(g, new THREE.BoxGeometry(w, 0.55, 0.12), i % 2 === 0 ? red : white, [-1.15 + w * 0.5 + i * w, 1.85, 0]);
+      }
+      addPart(g, new THREE.BoxGeometry(2.4, 0.1, 0.16), baseMat, [0, 2.18, 0]);
+      addPart(g, new THREE.BoxGeometry(2.4, 0.1, 0.16), baseMat, [0, 1.52, 0]);
+      return g;
+    }
+
+    function buildTrafficCone() {
+      const g = new THREE.Group(); g.name = 'Trap_Traffic_Cone';
+      const black = mat(0x1e293b, 0.85);
+      const orange = mat(0xf97316, 0.55);
+      const white = mat(0xf8fafc, 0.5);
+      addPart(g, new THREE.BoxGeometry(0.65, 0.07, 0.65), black, [0, 0.035, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.2, 0.26, 0.25, 10), orange, [0, 0.195, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.15, 0.2, 0.18, 10), white, [0, 0.41, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.11, 0.15, 0.16, 10), orange, [0, 0.58, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.08, 0.11, 0.12, 10), white, [0, 0.72, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.045, 0.08, 0.15, 10), orange, [0, 0.855, 0]);
+      return g;
+    }
+
+    function buildTrainCar() {
+      const g = new THREE.Group(); g.name = 'Trap_Train_Car';
+      const bodyBlue = mat(0x2563eb, 0.5, 0.15);
+      const roofGray = mat(0x94a3b8, 0.6, 0.2);
+      const stripeYellow = mat(0xfacc15, 0.5);
+      const darkMetal = mat(0x1e293b, 0.7, 0.5);
+      const glass = mat(0x0f172a, 0.2, 0.6);
+      const lightGlow = mat(0xfef08a, 0.3, 0, 0xfacc15, 1.2);
+      const led = mat(0xf97316, 0.3, 0, 0xf97316, 0.9);
+
+      addPart(g, new THREE.BoxGeometry(2.1, 0.35, 6.2), darkMetal, [0, 0.42, 0]);
+      for (const z of [-2.2, -1.3, 1.3, 2.2]) {
+        for (const x of [-0.92, 0.92]) {
+          addPart(g, new THREE.CylinderGeometry(0.28, 0.28, 0.16, 10), darkMetal, [x, 0.28, z], [0, 0, Math.PI / 2]);
+        }
+      }
+      addPart(g, new THREE.BoxGeometry(2.35, 2.25, 6.4), bodyBlue, [0, 1.72, 0]);
+      addPart(g, new THREE.BoxGeometry(2.4, 0.24, 6.44), stripeYellow, [0, 1.35, 0]);
+      addPart(g, new THREE.BoxGeometry(2.2, 0.25, 6.3), roofGray, [0, 2.95, 0]);
+      addPart(g, new THREE.BoxGeometry(1.3, 0.22, 1.4), roofGray, [0, 3.16, -1.4]);
+      addPart(g, new THREE.BoxGeometry(1.3, 0.22, 1.4), roofGray, [0, 3.16, 1.4]);
+      for (const z of [3.21, -3.21]) {
+        addPart(g, new THREE.BoxGeometry(1.75, 0.78, 0.06), glass, [0, 2.15, z]);
+        addPart(g, new THREE.BoxGeometry(0.95, 0.18, 0.07), led, [0, 2.7, z]);
+        addPart(g, new THREE.CylinderGeometry(0.14, 0.14, 0.08, 8), lightGlow, [-0.68, 1.05, z], [Math.PI / 2, 0, 0]);
+        addPart(g, new THREE.CylinderGeometry(0.14, 0.14, 0.08, 8), lightGlow, [0.68, 1.05, z], [Math.PI / 2, 0, 0]);
+      }
+      for (const x of [-1.19, 1.19]) {
+        for (const z of [-2.0, -0.7, 0.7, 2.0]) {
+          addPart(g, new THREE.BoxGeometry(0.05, 0.72, 0.9), glass, [x, 2.12, z]);
+        }
+      }
+      return g;
+    }
+
+    // ==========================
+    // 6. COINS, POWER-UPS, GIFTBOX & CONTAINER
+    // ==========================
+    function buildCoin() {
+      const g = new THREE.Group(); g.name = 'Coin';
+      const gold = mat(0xfbbf24, 0.25, 0.85, 0x92400e, 0.15);
+      const goldInner = mat(0xf59e0b, 0.3, 0.8);
+      addPart(g, new THREE.CylinderGeometry(0.46, 0.46, 0.1, 14), gold, [0, 0, 0], [Math.PI / 2, 0, 0]);
+      addPart(g, new THREE.TorusGeometry(0.42, 0.06, 6, 14), gold, [0, 0, 0]);
+      addPart(g, new THREE.BoxGeometry(0.24, 0.24, 0.15), goldInner, [0, 0, 0], [0, 0, Math.PI / 4]);
+      return g;
+    }
+
+    function buildMagnet() {
+      const g = new THREE.Group(); g.name = 'Power_Magnet';
+      const red = mat(0xef4444, 0.45, 0.2);
+      const silver = mat(0xe2e8f0, 0.25, 0.85);
+      const blue = mat(0x38bdf8, 0.3, 0.4, 0x0284c7, 0.5);
+      addPart(g, new THREE.TorusGeometry(0.32, 0.11, 8, 12, Math.PI), red, [0, 0.08, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.11, 0.11, 0.36, 8), red, [-0.32, -0.1, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.11, 0.11, 0.36, 8), red, [0.32, -0.1, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.12, 0.12, 0.05, 8), blue, [-0.32, -0.26, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.12, 0.12, 0.05, 8), blue, [0.32, -0.26, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.115, 0.115, 0.16, 8), silver, [-0.32, -0.36, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.115, 0.115, 0.16, 8), silver, [0.32, -0.36, 0]);
+      return g;
+    }
+
+    function buildJetpack() {
+      const g = new THREE.Group(); g.name = 'Power_Jetpack';
+      const cyan = mat(0x06b6d4, 0.35, 0.5);
+      const orange = mat(0xf97316, 0.5, 0.2);
+      const dark = mat(0x334155, 0.6, 0.6);
+      const flame = mat(0xfef08a, 0.3, 0, 0xf97316, 1.0);
+      addPart(g, new THREE.BoxGeometry(0.62, 0.65, 0.16), dark, [0, 0.05, -0.12]);
+      for (const x of [-0.22, 0.22]) {
+        addPart(g, new THREE.CylinderGeometry(0.15, 0.15, 0.72, 8), cyan, [x, 0.05, 0.06]);
+        addPart(g, new THREE.ConeGeometry(0.15, 0.2, 8), orange, [x, 0.51, 0.06]);
+        addPart(g, new THREE.CylinderGeometry(0.09, 0.14, 0.16, 8), dark, [x, -0.38, 0.06]);
+        addPart(g, new THREE.ConeGeometry(0.1, 0.26, 7), flame, [x, -0.58, 0.06], [Math.PI, 0, 0]);
+      }
+      return g;
+    }
+
+    function buildSneakers() {
+      const g = new THREE.Group(); g.name = 'Power_Sneakers';
+      const green = mat(0x22c55e, 0.55);
+      const white = mat(0xf8fafc, 0.6);
+      const wing = mat(0xfacc15, 0.35, 0.3);
+      addPart(g, new THREE.BoxGeometry(0.42, 0.14, 0.85), white, [0, -0.22, 0]);
+      addPart(g, new THREE.BoxGeometry(0.38, 0.32, 0.52), green, [0, 0.0, -0.12]);
+      addPart(g, new THREE.BoxGeometry(0.36, 0.2, 0.32), green, [0, -0.05, 0.26]);
+      addPart(g, new THREE.BoxGeometry(0.3, 0.18, 0.12), white, [0, 0.2, 0.08], [-0.35, 0, 0]);
+      addPart(g, new THREE.BoxGeometry(0.05, 0.18, 0.35), wing, [-0.23, 0.12, -0.2], [0.3, -0.2, 0]);
+      addPart(g, new THREE.BoxGeometry(0.05, 0.18, 0.35), wing, [0.23, 0.12, -0.2], [0.3, 0.2, 0]);
+      return g;
+    }
+
+    function buildMultiplier2X() {
+      const g = new THREE.Group(); g.name = 'Power_Multiplier_2X';
+      const gold = mat(0xf59e0b, 0.3, 0.75);
+      const blue = mat(0x38bdf8, 0.3, 0.2, 0x0284c7, 0.5);
+      addPart(g, new THREE.CylinderGeometry(0.55, 0.55, 0.14, 8), gold, [0, 0, 0], [Math.PI / 2, Math.PI / 8, 0]);
+      addPart(g, new THREE.BoxGeometry(0.24, 0.07, 0.22), blue, [-0.18, 0.18, 0]);
+      addPart(g, new THREE.BoxGeometry(0.07, 0.18, 0.22), blue, [-0.1, 0.1, 0]);
+      addPart(g, new THREE.BoxGeometry(0.24, 0.07, 0.22), blue, [-0.18, 0.02, 0]);
+      addPart(g, new THREE.BoxGeometry(0.07, 0.18, 0.22), blue, [-0.26, -0.06, 0]);
+      addPart(g, new THREE.BoxGeometry(0.24, 0.07, 0.22), blue, [-0.18, -0.14, 0]);
+      addPart(g, new THREE.BoxGeometry(0.08, 0.42, 0.22), blue, [0.2, 0.02, 0], [0, 0, 0.65]);
+      addPart(g, new THREE.BoxGeometry(0.08, 0.42, 0.22), blue, [0.2, 0.02, 0], [0, 0, -0.65]);
+      return g;
+    }
+
+    function buildHoverboard() {
+      const g = new THREE.Group(); g.name = 'Power_Hoverboard';
+      const deck = mat(0x8b5cf6, 0.4, 0.25);
+      const stripe = mat(0xfacc15, 0.45);
+      const glow = mat(0x38bdf8, 0.2, 0.2, 0x0ea5e9, 1.0);
+      addPart(g, new THREE.BoxGeometry(0.55, 0.08, 1.45), deck, [0, 0, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.27, 0.27, 0.08, 8), deck, [0, 0, 0.72]);
+      addPart(g, new THREE.CylinderGeometry(0.27, 0.27, 0.08, 8), deck, [0, 0, -0.72]);
+      addPart(g, new THREE.BoxGeometry(0.2, 0.09, 1.55), stripe, [0, 0.01, 0]);
+      addPart(g, new THREE.CylinderGeometry(0.16, 0.12, 0.08, 8), glow, [0, -0.06, 0.55]);
+      addPart(g, new THREE.CylinderGeometry(0.16, 0.12, 0.08, 8), glow, [0, -0.06, -0.55]);
+      return g;
+    }
+
+    function buildGiftbox() {
+      const g = new THREE.Group(); g.name = 'Giftbox';
+      const boxRed = mat(0xe11d48, 0.55);
+      const ribbonGold = mat(0xfacc15, 0.3, 0.6);
+      addPart(g, new THREE.BoxGeometry(1.0, 0.85, 1.0), boxRed, [0, 0.425, 0]);
+      addPart(g, new THREE.BoxGeometry(1.12, 0.22, 1.12), boxRed, [0, 0.92, 0]);
+      addPart(g, new THREE.BoxGeometry(1.15, 1.05, 0.18), ribbonGold, [0, 0.53, 0]);
+      addPart(g, new THREE.BoxGeometry(0.18, 1.05, 1.15), ribbonGold, [0, 0.53, 0]);
+      for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+        addPart(g, new THREE.TorusGeometry(0.16, 0.055, 6, 10), ribbonGold, [Math.cos(a) * 0.16, 1.14, Math.sin(a) * 0.16], [0, -a, 0]);
+      }
+      return g;
+    }
+
+    function buildContainer() {
+      const g = new THREE.Group(); g.name = 'Container';
+      const coral = mat(0xd9483b, 0.72, 0.2);
+      const frame = mat(0xb8362a, 0.7, 0.3);
+      const lockSteel = mat(0xcbd5e1, 0.35, 0.8);
+      addPart(g, new THREE.BoxGeometry(2.35, 2.45, 5.6), coral, [0, 1.25, 0]);
+      for (const x of [-1.15, 1.15]) {
+        for (const z of [-2.78, 2.78]) {
+          addPart(g, new THREE.BoxGeometry(0.16, 2.55, 0.16), frame, [x, 1.275, z]);
+        }
+      }
+      for (let z = -2.3; z <= 2.31; z += 0.46) {
+        addPart(g, new THREE.BoxGeometry(2.44, 2.1, 0.14), frame, [0, 1.25, z]);
+      }
+      for (const x of [-0.45, -0.15, 0.15, 0.45]) {
+        addPart(g, new THREE.CylinderGeometry(0.03, 0.03, 2.2, 6), lockSteel, [x, 1.25, 2.83]);
+      }
+      return g;
+    }
+
+    // ==========================
+    // ASSET REGISTRY
+    // ==========================
+    const ASSETS = [
+      { id: 'tree_pine_tall', category: 'Trees (Sizes & Colors)', label: 'Pine Tree (Tall Emerald)', build: buildPineTall },
+      { id: 'tree_pine_snow', category: 'Trees (Sizes & Colors)', label: 'Pine Tree (Snowy Small)', build: buildPineSnow },
+      { id: 'tree_oak_spring', category: 'Trees (Sizes & Colors)', label: 'Oak Tree (Spring Green)', build: () => buildOakTree('Tree_Oak_Spring', 0x6b3e26, 0x16a34a, 0x22c55e, 0x4ade80, 1.0) },
+      { id: 'tree_oak_autumn', category: 'Trees (Sizes & Colors)', label: 'Oak Tree (Autumn Orange)', build: () => buildOakTree('Tree_Oak_Autumn', 0x5c3a21, 0xea580c, 0xf59e0b, 0xdc2626, 0.92) },
+      { id: 'tree_sakura', category: 'Trees (Sizes & Colors)', label: 'Sakura Blossom (Pink)', build: buildSakuraTree },
+      { id: 'tree_palm', category: 'Trees (Sizes & Colors)', label: 'Coconut Palm Tree', build: buildPalmTree },
+      { id: 'tree_acacia', category: 'Trees (Sizes & Colors)', label: 'Acacia Wide Tree', build: buildAcaciaTree },
+      { id: 'tree_bush_berry', category: 'Trees (Sizes & Colors)', label: 'Small Berry Bush', build: buildBerryBush },
+
+      { id: 'grass_tuft', category: 'Grass & Foliage', label: 'Grass Tuft', build: buildGrassTuft },
+      { id: 'grass_flowers', category: 'Grass & Foliage', label: 'Flower Grass Patch', build: buildGrassFlowers },
+      { id: 'grass_tall_reeds', category: 'Grass & Foliage', label: 'Tall Wild Reeds', build: buildTallReeds },
+
+      { id: 'hut_village', category: 'Huts, Tea Stall & Buildings', label: 'Village Hut (Thatch)', build: buildVillageHut },
+      { id: 'tea_stall', category: 'Huts, Tea Stall & Buildings', label: 'Roadside Tea Stall', build: buildTeaStall },
+      { id: 'building_shop', category: 'Huts, Tea Stall & Buildings', label: 'Street Corner Shop', build: buildShopBuilding },
+      { id: 'building_city', category: 'Huts, Tea Stall & Buildings', label: 'City Apartment', build: buildCityBuilding },
+      { id: 'building_tower', category: 'Huts, Tea Stall & Buildings', label: 'Modern Skyscraper', build: buildTowerBuilding },
+
+      { id: 'rock_boulder', category: 'Rocks & Fences', label: 'Mossy Rock Cluster', build: buildRock },
+      { id: 'rock_cliff', category: 'Rocks & Fences', label: 'Jagged Cliff Rock', build: buildCliffRock },
+      { id: 'fence_wood', category: 'Rocks & Fences', label: 'Wooden Picket Fence', build: buildFence },
+      { id: 'fence_metal_city', category: 'Rocks & Fences', label: 'City Iron Fence', build: buildMetalFence },
+
+      { id: 'trap_barrier_jump', category: 'Subway Traps', label: 'Jump Barrier', build: buildJumpBarrier },
+      { id: 'trap_barrier_slide', category: 'Subway Traps', label: 'Slide Overhead Sign', build: buildSlideBarrier },
+      { id: 'trap_traffic_cone', category: 'Subway Traps', label: 'Traffic Cone', build: buildTrafficCone },
+      { id: 'trap_train_car', category: 'Subway Traps', label: 'Subway Train Car', build: buildTrainCar },
+
+      { id: 'coin', category: 'Coins & Power-Ups', label: 'Gold Coin', build: buildCoin },
+      { id: 'power_magnet', category: 'Coins & Power-Ups', label: 'Coin Magnet', build: buildMagnet },
+      { id: 'power_jetpack', category: 'Coins & Power-Ups', label: 'Jetpack', build: buildJetpack },
+      { id: 'power_sneakers', category: 'Coins & Power-Ups', label: 'Super Sneakers', build: buildSneakers },
+      { id: 'power_multiplier_2x', category: 'Coins & Power-Ups', label: '2X Multiplier', build: buildMultiplier2X },
+      { id: 'power_hoverboard', category: 'Coins & Power-Ups', label: 'Hoverboard', build: buildHoverboard },
+      { id: 'giftbox', category: 'Coins & Power-Ups', label: 'Gift Box', build: buildGiftbox },
+      { id: 'container', category: 'Coins & Power-Ups', label: 'Shipping Container', build: buildContainer }
+    ];
+
+    // --- Three.js Setup ---
+    const wrap = document.getElementById('canvas-wrap');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f172a);
+
+    const camera = new THREE.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 0.1, 120);
+    camera.position.set(5, 4, 6);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    wrap.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0x334155, 1.15);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.8);
+    dirLight.position.set(8, 12, 9);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const fillLight = new THREE.DirectionalLight(0xbae6fd, 0.45);
+    fillLight.position.set(-7, 5, -6);
+    scene.add(fillLight);
+
+    const grid = new THREE.GridHelper(16, 16, 0x334155, 0x1e293b);
+    scene.add(grid);
+
+    const previewRoot = new THREE.Group();
+    scene.add(previewRoot);
+
+    const builtMap = new Map();
+    ASSETS.forEach(a => builtMap.set(a.id, a.build()));
+
+    let activeId = ASSETS[0].id;
+    let autoSpin = false;
+    let wireframe = false;
+    let daySky = false;
+
+    function countTris(obj) {
+      let tris = 0;
+      obj.traverse(c => {
+        if (c.isMesh && c.geometry) {
+          const g = c.geometry;
+          tris += g.index ? g.index.count / 3 : g.attributes.position.count / 3;
+        }
+      });
+      return Math.round(tris);
+    }
+
+    function applyWireframe(obj, state) {
+      obj.traverse(c => {
+        if (c.isMesh && c.material) c.material.wireframe = state;
+      });
+    }
+
+    function selectAsset(id) {
+      activeId = id;
+      previewRoot.clear();
+      previewRoot.rotation.y = 0;
+      const model = builtMap.get(id);
+      applyWireframe(model, wireframe);
+      previewRoot.add(model);
+
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 1.1);
+      controls.target.copy(center);
+      camera.position.set(center.x + maxDim * 1.45, center.y + maxDim * 0.85, center.z + maxDim * 1.65);
+      controls.update();
+
+      const meta = ASSETS.find(a => a.id === id);
+      document.getElementById('currentTitle').textContent = `${meta.label} (${id}.glb)`;
+      document.getElementById('stats').textContent = `• ${countTris(model)} tris`;
+
+      document.querySelectorAll('.asset-item').forEach(el => {
+        el.classList.toggle('active', el.dataset.id === id);
+      });
+    }
+
+    // --- GLB Exporter ---
+    const exporter = new GLTFExporter();
+    function exportGLB(id) {
+      const model = builtMap.get(id);
+      const prevWire = wireframe;
+      if (prevWire) applyWireframe(model, false); // never export wireframe mode
+      exporter.parse(
+        model,
+        (result) => {
+          if (prevWire) applyWireframe(model, true);
+          const blob = new Blob([result], { type: 'model/gltf-binary' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${id}.glb`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        },
+        (err) => console.error('GLB export error:', err),
+        { binary: true }
+      );
+    }
+
+    // --- Render Sidebar with Filter ---
+    const listEl = document.getElementById('assetList');
+    function renderList(filter = '') {
+      listEl.innerHTML = '';
+      const q = filter.trim().toLowerCase();
+      let lastCat = '';
+      ASSETS.filter(a => a.label.toLowerCase().includes(q) || a.id.includes(q) || a.category.toLowerCase().includes(q))
+        .forEach(asset => {
+          if (asset.category !== lastCat) {
+            lastCat = asset.category;
+            const catEl = document.createElement('div');
+            catEl.className = 'category';
+            catEl.textContent = lastCat;
+            listEl.appendChild(catEl);
+          }
+          const item = document.createElement('div');
+          item.className = 'asset-item' + (asset.id === activeId ? ' active' : '');
+          item.dataset.id = asset.id;
+          item.innerHTML = `<span>${asset.label}</span><button class="mini-dl" title="Download ${asset.id}.glb">GLB</button>`;
+          item.addEventListener('click', (e) => {
+            if (e.target.classList.contains('mini-dl')) {
+              e.stopPropagation();
+              exportGLB(asset.id);
+            } else {
+              selectAsset(asset.id);
+            }
+          });
+          listEl.appendChild(item);
+        });
+    }
+
+    document.getElementById('searchBox').addEventListener('input', (e) => renderList(e.target.value));
+    document.getElementById('downloadCurrentBtn').addEventListener('click', () => exportGLB(activeId));
+
+    const dlAllBtn = document.getElementById('downloadAllBtn');
+    dlAllBtn.addEventListener('click', () => {
+      dlAllBtn.disabled = true;
+      ASSETS.forEach((asset, idx) => {
+        setTimeout(() => {
+          dlAllBtn.textContent = `Exporting ${idx + 1}/${ASSETS.length}...`;
+          exportGLB(asset.id);
+          if (idx === ASSETS.length - 1) {
+            setTimeout(() => {
+              dlAllBtn.disabled = false;
+              dlAllBtn.textContent = `⬇ Download All ${ASSETS.length} (.glb)`;
+            }, 600);
+          }
+        }, idx * 260);
+      });
+    });
+
+    document.getElementById('spinBtn').addEventListener('click', (e) => {
+      autoSpin = !autoSpin;
+      e.target.classList.toggle('on', autoSpin);
+    });
+    document.getElementById('wireBtn').addEventListener('click', (e) => {
+      wireframe = !wireframe;
+      e.target.classList.toggle('on', wireframe);
+      applyWireframe(builtMap.get(activeId), wireframe);
+    });
+    document.getElementById('skyBtn').addEventListener('click', (e) => {
+      daySky = !daySky;
+      e.target.classList.toggle('on', daySky);
+      scene.background.set(daySky ? 0xbae6fd : 0x0f172a);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = wrap.clientWidth / wrap.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      if (autoSpin) previewRoot.rotation.y += 0.012;
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    renderList();
+    selectAsset(ASSETS[0].id);
+    animate();
+  </script>
+</body>
+</html>

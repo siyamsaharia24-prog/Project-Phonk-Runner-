@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>3D Footballer (#8 Bangladesh) — Three.js Run / Jump / Roll</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    overflow: hidden;
+    background: #060a08;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: #fff;
+    user-select: none;
+  }
+  canvas { display: block; }
+
+  .hud {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    background: rgba(10, 16, 13, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(10px);
+    border-radius: 12px;
+    padding: 14px 16px;
+    max-width: 290px;
+    pointer-events: auto;
+  }
+  .hud h1 {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .badge {
+    background: #006a4e;
+    border: 1px solid #d92638;
+    color: #fff;
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+  .hud p {
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #c5d1cb;
+  }
+  .state-pill {
+    margin-top: 10px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #7ee2b8;
+  }
+
+  .controls-bar {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    background: rgba(10, 16, 13, 0.76);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(10px);
+    padding: 10px 12px;
+    border-radius: 14px;
+  }
+  .btn {
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.07);
+    color: #e8efeb;
+    padding: 8px 14px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .btn:hover {
+    background: rgba(255, 255, 255, 0.18);
+    transform: translateY(-1px);
+  }
+  .btn.active {
+    background: #006a4e;
+    border-color: #2fd19d;
+    color: #fff;
+  }
+  .btn.action {
+    background: rgba(217, 38, 56, 0.25);
+    border-color: rgba(217, 38, 56, 0.6);
+  }
+  .btn.action:hover {
+    background: rgba(217, 38, 56, 0.45);
+  }
+</style>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+  <div class="hud">
+    <h1>PLAYER #8 <span class="badge">BAN 🇧🇩</span></h1>
+    <p>
+      <b>W A S D / Arrows</b>: Run &amp; Steer<br />
+      <b>Space</b>: Jump &nbsp;|&nbsp; <b>R / Shift</b>: Forward Roll<br />
+      <b>Mouse Drag / Scroll</b>: Orbit &amp; Zoom
+    </p>
+    <div class="state-pill">State: <span id="stateLabel">IDLE</span></div>
+  </div>
+
+  <div class="controls-bar">
+    <button class="btn active" id="btnIdle">Idle</button>
+    <button class="btn" id="btnRun">Auto Run</button>
+    <button class="btn action" id="btnJump">Jump (Space)</button>
+    <button class="btn action" id="btnRoll">Roll (R)</button>
+    <button class="btn" id="btnCam">Reset Camera</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // ---------------------------------------------------------
+    // 1. RENDERER, SCENE, CAMERA & STADIUM LIGHTING
+    // ---------------------------------------------------------
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050908);
+    scene.fog = new THREE.FogExp2(0x050908, 0.022);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 160);
+    camera.position.set(2.3, 1.8, 3.8);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.minDistance = 1.4;
+    controls.maxDistance = 12;
+    controls.target.set(0, 1.05, 0);
+
+    // Stadium floodlights
+    const hemiLight = new THREE.HemisphereLight(0xd9eeff, 0x1e3824, 0.72);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff6ea, 2.3);
+    keyLight.position.set(6, 11, 7);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 35;
+    const d = 10;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x88ccff, 1.15);
+    rimLight.position.set(-6, 5, -7);
+    scene.add(rimLight);
+
+    const redBounce = new THREE.PointLight(0xff2a3c, 1.4, 18);
+    redBounce.position.set(0, 1.2, -9);
+    scene.add(redBounce);
+
+    // ---------------------------------------------------------
+    // 2. PROCEDURAL STADIUM PITCH & LED BOARDS
+    // ---------------------------------------------------------
+    function createPitchTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 1024;
+      const ctx = c.getContext('2d');
+
+      // Alternating mowed grass stripes
+      const stripes = 12;
+      for (let i = 0; i < stripes; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#24582e' : '#2a6435';
+        ctx.fillRect(0, (i * 1024) / stripes, 1024, 1024 / stripes + 1);
+      }
+
+      // Grass micro-noise
+      for (let i = 0; i < 38000; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.05)';
+        ctx.fillRect(Math.random() * 1024, Math.random() * 1024, 2, 2);
+      }
+
+      // Crisp white pitch lines
+      ctx.strokeStyle = 'rgba(245, 250, 245, 0.88)';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(48, 48, 928, 928);
+      ctx.beginPath();
+      ctx.moveTo(48, 512);
+      ctx.lineTo(976, 512);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(512, 512, 110, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    const pitch = new THREE.Mesh(
+      new THREE.PlaneGeometry(46, 46),
+      new THREE.MeshStandardMaterial({ map: createPitchTexture(), roughness: 0.92, metalness: 0.0 })
+    );
+    pitch.rotation.x = -Math.PI / 2;
+    pitch.receiveShadow = true;
+    scene.add(pitch);
+
+    // Glowing Red Perimeter LED Boards (matching the stadium backdrop in the photo)
+    const ledMat = new THREE.MeshStandardMaterial({
+      color: 0xd01024,
+      emissive: 0xc20d22,
+      emissiveIntensity: 0.75,
+      roughness: 0.3
+    });
+    const backBoard = new THREE.Mesh(new THREE.BoxGeometry(44, 1.15, 0.3), ledMat);
+    backBoard.position.set(0, 0.57, -14);
+    scene.add(backBoard);
+
+    const sideBoardL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.15, 36), ledMat);
+    sideBoardL.position.set(-18, 0.57, 0);
+    scene.add(sideBoardL);
+
+    const sideBoardR = sideBoardL.clone();
+    sideBoardR.position.set(18, 0.57, 0);
+    scene.add(sideBoardR);
+
+    // ---------------------------------------------------------
+    // 3. HIGH-DETAIL PROCEDURAL TEXTURES FOR KIT & FACE
+    // ---------------------------------------------------------
+    function createJerseyTexture() {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 1024;
+      const ctx = c.getContext('2d');
+
+      // White fabric base
+      ctx.fillStyle = '#f3f5f6';
+      ctx.fillRect(0, 0, 1024, 1024);
+
+      // Subtle athletic mesh weave
+      ctx.fillStyle = 'rgba(0,0,0,0.025)';
+      for (let y = 0; y < 1024; y += 6) {
+        for (let x = (y % 12 === 0 ? 0 : 3); x < 1024; x += 6) {
+          ctx.fillRect(x, y, 2, 2);
+        }
+      }
+
+      // Note: With CylinderGeometry(thetaStart = Math.PI / 2):
+      // u = 0.0 / 1.0 -> +X (Player's Left Flank)
+      // u = 0.25       -> -Z (Back Center)
+      // u = 0.50       -> -X (Player's Right Flank)
+      // u = 0.75       -> +Z (Front Center)
+
+      // Dark Green Side Panels (u = 0, 0.5, 1.0)
+      ctx.fillStyle = '#005e45';
+      ctx.fillRect(0, 0, 46, 1024);
+      ctx.fillRect(1024 - 46, 0, 46, 1024);
+      ctx.fillRect(512 - 46, 0, 92, 1024);
+
+      // Red & Green Collar Trim along top edge
+      ctx.fillStyle = '#005e45';
+      ctx.fillRect(0, 0, 1024, 34);
+      ctx.fillStyle = '#c8102e';
+      ctx.fillRect(0, 34, 1024, 18);
+
+      // --- FRONT CHEST (centered around x = 768) ---
+      const cx = 768;
+
+      // Dour wing/swoosh mark (wearer's right chest -> viewer's left -> x < 768)
+      ctx.save();
+      ctx.translate(cx - 88, 225);
+      ctx.strokeStyle = '#151515';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-24, 6);
+      ctx.quadraticCurveTo(0, -10, 26, -2);
+      ctx.moveTo(-14, 14);
+      ctx.quadraticCurveTo(6, 2, 22, 10);
+      ctx.stroke();
+      ctx.restore();
+
+      // Bangladesh Flag (wearer's left chest -> viewer's right -> x > 768)
+      ctx.fillStyle = '#006a4e';
+      ctx.fillRect(cx + 68, 155, 48, 28);
+      ctx.fillStyle = '#f42a41';
+      ctx.beginPath();
+      ctx.arc(cx + 89, 169, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // BFF Shield Crest below flag
+      ctx.save();
+      ctx.translate(cx + 92, 232);
+      ctx.fillStyle = '#75b8e8';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-22, -26);
+      ctx.lineTo(22, -26);
+      ctx.lineTo(22, 6);
+      ctx.quadraticCurveTo(0, 34, 0, 34);
+      ctx.quadraticCurveTo(0, 34, -22, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Inner football circle
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, -4, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#1f4f73';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+
+      // Front Number 8 (dark Bangladesh green with crisp white inline accent)
+      function drawAthleticEight(x, y, fontSize) {
+        ctx.save();
+        ctx.font = `900 ${fontSize}px Impact, "Arial Black", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#005b43';
+        ctx.fillText('8', x, y);
+        ctx.lineWidth = Math.max(2, fontSize * 0.028);
+        ctx.strokeStyle = '#ffffff';
+        ctx.strokeText('8', x, y);
+        ctx.restore();
+      }
+
+      drawAthleticEight(cx, 445, 225);
+
+      // --- BACK OF JERSEY (centered around x = 256) ---
+      ctx.fillStyle = '#005b43';
+      ctx.font = '800 58px "Arial Black", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('HAMZA', 256, 200);
+      drawAthleticEight(256, 470, 360);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    function createSleeveTexture(hasPatch = false) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = '#f3f5f6';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Intricate black & white geometric tribal/jamdani sleeve pattern
+      ctx.fillStyle = '#171918';
+      for (let y = 10; y < 415; y += 22) {
+        for (let x = 0; x < 512; x += 24) {
+          const ox = (y / 22) % 2 === 0 ? 0 : 12;
+          ctx.beginPath();
+          ctx.moveTo(x + ox, y);
+          ctx.lineTo(x + ox + 10, y + 10);
+          ctx.lineTo(x + ox, y + 20);
+          ctx.lineTo(x + ox - 10, y + 10);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#f3f5f6';
+          ctx.fillRect(x + ox - 3, y + 7, 6, 6);
+          ctx.fillStyle = '#171918';
+        }
+      }
+
+      // Red & Green sleeve cuff trim
+      ctx.fillStyle = '#c8102e';
+      ctx.fillRect(0, 420, 512, 26);
+      ctx.fillStyle = '#005e45';
+      ctx.fillRect(0, 446, 512, 66);
+
+      // Green tournament arm patch (seen on wearer's right sleeve)
+      if (hasPatch) {
+        ctx.fillStyle = '#006a4e';
+        ctx.fillRect(190, 220, 95, 125);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(190, 220, 95, 125);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createShortsTexture(withNumber = false) {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = '#f2f4f5';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Green side stripe & bottom hem accent
+      ctx.fillStyle = '#005e45';
+      ctx.fillRect(0, 0, 38, 512);
+      ctx.fillRect(474, 0, 38, 512);
+      ctx.fillRect(0, 488, 512, 24);
+
+      if (withNumber) {
+        ctx.font = '900 138px Impact, "Arial Black", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#005b43';
+        ctx.fillText('8', 256, 330);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createSockTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f2f4f5';
+      ctx.fillRect(0, 0, 256, 512);
+      // Green-White-Green cuff bands near top
+      ctx.fillStyle = '#005e45';
+      ctx.fillRect(0, 24, 256, 32);
+      ctx.fillStyle = '#f2f4f5';
+      ctx.fillRect(0, 56, 256, 18);
+      ctx.fillStyle = '#005e45';
+      ctx.fillRect(0, 74, 256, 22);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createFaceTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+
+      // Warm brown athletic skin tone
+      ctx.fillStyle = '#8e5838';
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Subtle cheekbone & forehead shading
+      const grad = ctx.createRadialGradient(256, 230, 30, 256, 256, 200);
+      grad.addColorStop(0, '#9f6542');
+      grad.addColorStop(1, '#7a492c');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Note: SphereGeometry(thetaStart = -Math.PI/2) puts u = 0.5 at +Z (front face)
+      const fx = 256;
+
+      // Expressive dark eyebrows
+      ctx.strokeStyle = '#191514';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(fx - 54, 198); ctx.quadraticCurveTo(fx - 34, 186, fx - 14, 196);
+      ctx.moveTo(fx + 14, 196); ctx.quadraticCurveTo(fx + 34, 186, fx + 54, 198);
+      ctx.stroke();
+
+      // Eyes
+      [fx - 34, fx + 34].forEach(ex => {
+        ctx.fillStyle = '#f8f8f8';
+        ctx.beginPath();
+        ctx.ellipse(ex, 222, 14, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#1e140e';
+        ctx.beginPath();
+        ctx.arc(ex, 222, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(ex + 2, 220, 2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Smile & teeth
+      ctx.fillStyle = '#401815';
+      ctx.beginPath();
+      ctx.ellipse(fx, 302, 28, 12, 0, 0, Math.PI);
+      ctx.fill();
+      ctx.fillStyle = '#f4f4f2';
+      ctx.beginPath();
+      ctx.ellipse(fx, 304, 24, 6.5, 0, 0, Math.PI);
+      ctx.fill();
+
+      // Mustache & Goatee / Chin Beard
+      ctx.fillStyle = '#171413';
+      ctx.beginPath();
+      ctx.moveTo(fx - 32, 294);
+      ctx.quadraticCurveTo(fx, 282, fx + 32, 294);
+      ctx.quadraticCurveTo(fx, 296, fx - 32, 294);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.ellipse(fx, 344, 34, 28, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // ---------------------------------------------------------
+    // 4. BUILD ARTICULATED 3D CHARACTER RIG
+    // ---------------------------------------------------------
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x8e5838, roughness: 0.65, metalness: 0.04 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x161414, roughness: 0.92, metalness: 0.02 });
+    const jerseyMat = new THREE.MeshStandardMaterial({ map: createJerseyTexture(), roughness: 0.78 });
+    const sleeveMatR = new THREE.MeshStandardMaterial({ map: createSleeveTexture(true), roughness: 0.78 });
+    const sleeveMatL = new THREE.MeshStandardMaterial({ map: createSleeveTexture(false), roughness: 0.78 });
+    const shortsMatR = new THREE.MeshStandardMaterial({ map: createShortsTexture(false), roughness: 0.76 });
+    const shortsMatL = new THREE.MeshStandardMaterial({ map: createShortsTexture(true), roughness: 0.76 });
+    const sockMat = new THREE.MeshStandardMaterial({ map: createSockTexture(), roughness: 0.85 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: 0x181c1a, roughness: 0.35, metalness: 0.2 });
+    const bootAccentMat = new THREE.MeshStandardMaterial({ color: 0xd4ff33, roughness: 0.3, emissive: 0x1a2600 });
+
+    const playerRoot = new THREE.Group();
+    scene.add(playerRoot);
+
+    // Roll Pivot sits at center of mass (~y = 0.95) for clean 360° tucked somersaults
+    const rollPivot = new THREE.Group();
+    rollPivot.position.y = 0.95;
+    playerRoot.add(rollPivot);
+
+    const hips = new THREE.Group();
+    rollPivot.add(hips);
+
+    // Pelvis shorts core
+    const pelvisMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.165, 0.175, 0.18, 24),
+      new THREE.MeshStandardMaterial({ color: 0xf2f4f5, roughness: 0.76 })
+    );
+    pelvisMesh.position.y = 0.02;
+    pelvisMesh.scale.set(1.06, 1, 0.82);
+    pelvisMesh.castShadow = true;
+    hips.add(pelvisMesh);
+
+    // Torso / Chest
+    const torsoGroup = new THREE.Group();
+    torsoGroup.position.y = 0.10;
+    hips.add(torsoGroup);
+
+    const torsoGeo = new THREE.CylinderGeometry(0.205, 0.165, 0.48, 36, 1, false, Math.PI / 2, Math.PI * 2);
+    const torsoMesh = new THREE.Mesh(torsoGeo, jerseyMat);
+    torsoMesh.position.y = 0.24;
+    torsoMesh.scale.set(1.08, 1, 0.78);
+    torsoMesh.castShadow = true;
+    torsoGroup.add(torsoMesh);
+
+    // Neck & Head
+    const neckGroup = new THREE.Group();
+    neckGroup.position.y = 0.49;
+    torsoGroup.add(neckGroup);
+
+    const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.068, 0.11, 16), skinMat);
+    neckMesh.position.y = 0.04;
+    neckMesh.castShadow = true;
+    neckGroup.add(neckMesh);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.y = 0.17;
+    neckGroup.add(headGroup);
+
+    const faceMat = new THREE.MeshStandardMaterial({ map: createFaceTexture(), roughness: 0.62 });
+    const headMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.125, 28, 24, -Math.PI / 2, Math.PI * 2),
+      faceMat
+    );
+    headMesh.scale.set(0.92, 1.12, 0.96);
+    headMesh.castShadow = true;
+    headGroup.add(headMesh);
+
+    // 3D Nose & Chin Beard Volume
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.045, 8), skinMat);
+    nose.rotation.x = Math.PI * 0.42;
+    nose.position.set(0, -0.005, 0.124);
+    headGroup.add(nose);
+
+    const beardMesh = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), hairMat);
+    beardMesh.scale.set(1.05, 0.95, 0.75);
+    beardMesh.position.set(0, -0.095, 0.092);
+    headGroup.add(beardMesh);
+
+    // Signature Voluminous Curly Afro (240 instanced micro-curls for 1 draw call!)
+    const curlGeo = new THREE.IcosahedronGeometry(0.042, 1);
+    const curlCount = 240;
+    const afroMesh = new THREE.InstancedMesh(curlGeo, hairMat, curlCount);
+    afroMesh.castShadow = true;
+    const dummy = new THREE.Object3D();
+    // Deterministic seeded curls around upper/side/back cranium
+    let idx = 0;
+    for (let i = 0; i < curlCount; i++) {
+      const goldenAngle = i * 2.39996323;
+      // Cover top, sides, and back while leaving face clear
+      const yNorm = 1 - (i / curlCount) * 1.45; // +1 (top) down to -0.45
+      const rSlice = Math.sqrt(Math.max(0.01, 1 - yNorm * yNorm));
+      const x = Math.cos(goldenAngle) * rSlice;
+      const z = Math.sin(goldenAngle) * rSlice;
+
+      // Carve out front face cone
+      if (z > 0.42 && yNorm < 0.48) {
+        dummy.position.set(0, 0.09, -0.08);
+        dummy.scale.setScalar(0.9);
+      } else {
+        const radius = 0.155 + ((i * 37) % 10) * 0.0045;
+        dummy.position.set(x * radius * 1.22, yNorm * radius * 0.95 + 0.065, z * radius * 1.08 - 0.015);
+        const s = 0.75 + ((i * 19) % 10) * 0.06;
+        dummy.scale.set(s, s * 0.95, s);
+      }
+      dummy.rotation.set(i * 0.5, i * 0.8, 0);
+      dummy.updateMatrix();
+      afroMesh.setMatrixAt(idx++, dummy.matrix);
+    }
+    headGroup.add(afroMesh);
+
+    // Helper for Arms
+    function buildArm(isLeft) {
+      const side = isLeft ? 1 : -1;
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * 0.24, 0.43, 0);
+      torsoGroup.add(shoulder);
+
+      // Patterned jersey sleeve
+      const sleeveMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.068, 0.056, 0.19, 20, 1, false, Math.PI / 2),
+        isLeft ? sleeveMatL : sleeveMatR
+      );
+      sleeveMesh.position.y = -0.08;
+      sleeveMesh.castShadow = true;
+      shoulder.add(sleeveMesh);
+
+      // Bare upper arm
+      const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.049, 0.043, 0.14, 16), skinMat);
+      upperArm.position.y = -0.21;
+      upperArm.castShadow = true;
+      shoulder.add(upperArm);
+
+      // Elbow joint
+      const elbow = new THREE.Group();
+      elbow.position.y = -0.28;
+      shoulder.add(elbow);
+
+      const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.032, 0.25, 16), skinMat);
+      forearm.position.y = -0.125;
+      forearm.castShadow = true;
+      elbow.add(forearm);
+
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.038, 12, 10), skinMat);
+      hand.scale.set(0.75, 1.25, 0.95);
+      hand.position.y = -0.27;
+      hand.castShadow = true;
+      elbow.add(hand);
+
+      return { shoulder, elbow };
+    }
+
+    const leftArm = buildArm(true);
+    const rightArm = buildArm(false);
+
+    // Helper for Legs & Cleats
+    function buildLeg(isLeft) {
+      const side = isLeft ? 1 : -1;
+      const hipJoint = new THREE.Group();
+      hipJoint.position.set(side * 0.098, -0.04, 0);
+      hips.add(hipJoint);
+
+      // Shorts leg
+      const shortsLeg = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.092, 0.086, 0.24, 24, 1, false, isLeft ? Math.PI * 0.5 : -Math.PI * 0.5),
+        isLeft ? shortsMatL : shortsMatR
+      );
+      shortsLeg.position.y = -0.11;
+      shortsLeg.castShadow = true;
+      hipJoint.add(shortsLeg);
+
+      // Bare muscular thigh
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.056, 0.24, 18), skinMat);
+      thigh.position.y = -0.30;
+      thigh.castShadow = true;
+      hipJoint.add(thigh);
+
+      // Knee joint
+      const knee = new THREE.Group();
+      knee.position.y = -0.43;
+      hipJoint.add(knee);
+
+      const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.054, 14, 12), skinMat);
+      knee.add(kneeCap);
+
+      // Upper bare shin below knee + striped sock
+      const upperShin = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.054, 0.10, 16), skinMat);
+      upperShin.position.y = -0.05;
+      upperShin.castShadow = true;
+      knee.add(upperShin);
+
+      const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.041, 0.34, 20), sockMat);
+      sock.position.y = -0.25;
+      sock.castShadow = true;
+      knee.add(sock);
+
+      // Ankle & Football Boot
+      const ankle = new THREE.Group();
+      ankle.position.y = -0.43;
+      knee.add(ankle);
+
+      const bootBody = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.072, 0.23), bootMat);
+      bootBody.position.set(0, -0.025, 0.05);
+      bootBody.castShadow = true;
+      ankle.add(bootBody);
+
+      const bootToe = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 10), bootMat);
+      bootToe.scale.set(1.0, 0.72, 1.35);
+      bootToe.position.set(0, -0.032, 0.15);
+      ankle.add(bootToe);
+
+      const bootStripe = new THREE.Mesh(new THREE.BoxGeometry(0.096, 0.018, 0.17), bootAccentMat);
+      bootStripe.position.set(0, -0.02, 0.06);
+      ankle.add(bootStripe);
+
+      return { hipJoint, knee, ankle };
+    }
+
+    const leftLeg = buildLeg(true);
+    const rightLeg = buildLeg(false);
+
+    // ---------------------------------------------------------
+    // 5. TURF DUST PARTICLES (for Sprint / Jump Landing / Roll)
+    // ---------------------------------------------------------
+    const dustCount = 45;
+    const dustParticles = [];
+    const dustGeo = new THREE.SphereGeometry(0.03, 6, 6);
+    const dustMat = new THREE.MeshStandardMaterial({ color: 0x3b6e3c, roughness: 1, transparent: true, opacity: 0.7 });
+    for (let i = 0; i < dustCount; i++) {
+      const m = new THREE.Mesh(dustGeo, dustMat.clone());
+      m.visible = false;
+      scene.add(m);
+      dustParticles.push({ mesh: m, vel: new THREE.Vector3(), life: 0 });
+    }
+    let dustCursor = 0;
+    function spawnDust(pos, count = 4) {
+      for (let i = 0; i < count; i++) {
+        const p = dustParticles[dustCursor++ % dustCount];
+        p.mesh.position.set(pos.x + (Math.random() - 0.5) * 0.25, 0.04, pos.z + (Math.random() - 0.5) * 0.25);
+        p.vel.set((Math.random() - 0.5) * 1.6, 0.9 + Math.random() * 1.4, (Math.random() - 0.5) * 1.6);
+        p.life = 0.45 + Math.random() * 0.25;
+        p.mesh.visible = true;
+        p.mesh.scale.setScalar(1);
+      }
+    }
+
+    // ---------------------------------------------------------
+    // 6. ANIMATION STATE MACHINE (IDLE / RUN / JUMP / ROLL)
+    // ---------------------------------------------------------
+    const keys = {};
+    let autoRun = false;
+    let actionState = 'IDLE'; // 'IDLE' | 'RUN' | 'JUMP' | 'ROLL'
+    let actionTimer = 0;
+    let runCycle = 0;
+    let playerYaw = 0;
+    const playerPos = new THREE.Vector3(0, 0, 0);
+    const stateLabel = document.getElementById('stateLabel');
+
+    function triggerJump() {
+      if (actionState === 'JUMP' || actionState === 'ROLL') return;
+      actionState = 'JUMP';
+      actionTimer = 0;
+      spawnDust(playerPos, 6);
+    }
+
+    function triggerRoll() {
+      if (actionState === 'ROLL') return;
+      actionState = 'ROLL';
+      actionTimer = 0;
+      spawnDust(playerPos, 8);
+    }
+
+    window.addEventListener('keydown', (e) => {
+      const k = e.code;
+      keys[k] = true;
+      if (k === 'Space') { e.preventDefault(); triggerJump(); }
+      if (k === 'KeyR' || k === 'ShiftLeft' || k === 'ShiftRight') triggerRoll();
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    const btnIdle = document.getElementById('btnIdle');
+    const btnRun = document.getElementById('btnRun');
+    btnIdle.onclick = () => { autoRun = false; btnIdle.classList.add('active'); btnRun.classList.remove('active'); };
+    btnRun.onclick  = () => { autoRun = true;  btnRun.classList.add('active');  btnIdle.classList.remove('active'); };
+    document.getElementById('btnJump').onclick = triggerJump;
+    document.getElementById('btnRoll').onclick = triggerRoll;
+    document.getElementById('btnCam').onclick = () => {
+      camera.position.set(playerPos.x + 2.3, 1.8, playerPos.z + 3.8);
+      controls.target.set(playerPos.x, 1.05, playerPos.z);
+    };
+
+    // Smooth helper
+    const damp = (cur, target, lambda, dt) => THREE.MathUtils.lerp(cur, target, 1 - Math.exp(-lambda * dt));
+
+    // Pose targets applied smoothly every frame
+    const pose = {
+      hipsY: 0, hipsRotX: 0, hipsRotY: 0, rollRotX: 0,
+      torsoRotX: 0, torsoRotY: 0, headRotX: 0,
+      lHipX: 0, lKneeX: 0, lAnkleX: 0,
+      rHipX: 0, rKneeX: 0, rAnkleX: 0,
+      lShoulderX: 0, lShoulderZ: 0.14, lElbowX: -0.25,
+      rShoulderX: 0, rShoulderZ: -0.14, rElbowX: -0.25
+    };
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      // Determine directional input
+      let moveX = 0, moveZ = 0;
+      if (keys['KeyW'] || keys['ArrowUp'])    moveZ -= 1;
+      if (keys['KeyS'] || keys['ArrowDown'])  moveZ += 1;
+      if (keys['KeyA'] || keys['ArrowLeft'])  moveX -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+      const hasKeyInput = moveX !== 0 || moveZ !== 0;
+      const isMoving = hasKeyInput || autoRun;
+
+      if (actionState !== 'JUMP' && actionState !== 'ROLL') {
+        actionState = isMoving ? 'RUN' : 'IDLE';
+      }
+
+      // Move player across the pitch
+      let moveSpeed = 0;
+      if (actionState === 'RUN') moveSpeed = 5.4;
+      else if (actionState === 'JUMP' && isMoving) moveSpeed = 4.6;
+      else if (actionState === 'ROLL') moveSpeed = 5.2;
+
+      if (hasKeyInput) {
+        // Move relative to camera horizontal direction
+        const camAngle = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
+        const inputAngle = Math.atan2(moveX, moveZ);
+        const targetYaw = camAngle + inputAngle;
+        let diff = targetYaw - playerYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        playerYaw += diff * Math.min(1, dt * 11);
+      }
+
+      if (moveSpeed > 0) {
+        const dx = Math.sin(playerYaw) * moveSpeed * dt;
+        const dz = Math.cos(playerYaw) * moveSpeed * dt;
+        playerPos.x = THREE.MathUtils.clamp(playerPos.x + dx, -15, 15);
+        playerPos.z = THREE.MathUtils.clamp(playerPos.z + dz, -11, 15);
+        controls.target.x += dx;
+        controls.target.z += dz;
+        camera.position.x += dx;
+        camera.position.z += dz;
+      }
+
+      // Target pose computation
+      let target = {
+        hipsY: 0, hipsRotX: 0, hipsRotY: 0, rollRotX: 0,
+        torsoRotX: 0, torsoRotY: 0, headRotX: 0,
+        lHipX: 0, lKneeX: 0.08, lAnkleX: 0,
+        rHipX: 0, rKneeX: 0.08, rAnkleX: 0,
+        lShoulderX: 0, lShoulderZ: 0.14, lElbowX: -0.22,
+        rShoulderX: 0, rShoulderZ: -0.14, rElbowX: -0.22
+      };
+
+      if (actionState === 'IDLE') {
+        const b = Math.sin(elapsed * 2.4);
+        target.hipsY = b * 0.014;
+        target.torsoRotX = 0.03 + b * 0.015;
+        target.lHipX = -0.05; target.rHipX = 0.04;
+        target.lKneeX = 0.09; target.rKneeX = 0.09;
+        target.lShoulderX = 0.04 + b * 0.03;
+        target.rShoulderX = -0.04 - b * 0.03;
+        target.lElbowX = -0.28; target.rElbowX = -0.28;
+      }
+      else if (actionState === 'RUN') {
+        runCycle += dt * 11.2;
+        const s = Math.sin(runCycle);
+        const c = Math.cos(runCycle);
+
+        // Athletic forward sprint cycle
+        target.hipsY = Math.abs(s) * 0.095 - 0.02;
+        target.hipsRotY = s * 0.14;
+        target.torsoRotX = 0.24;
+        target.torsoRotY = -s * 0.16;
+        target.headRotX = -0.16;
+
+        // Left leg
+        target.lHipX = -s * 0.92 - 0.08;
+        target.lKneeX = s > 0 ? 0.22 + c * 0.35 : 0.35 - s * 1.15;
+        target.lAnkleX = s * 0.28;
+
+        // Right leg
+        target.rHipX = s * 0.92 - 0.08;
+        target.rKneeX = s < 0 ? 0.22 - c * 0.35 : 0.35 + s * 1.15;
+        target.rAnkleX = -s * 0.28;
+
+        // Opposite arm pump
+        target.lShoulderX = s * 0.88;
+        target.rShoulderX = -s * 0.88;
+        target.lShoulderZ = 0.18;
+        target.rShoulderZ = -0.18;
+        target.lElbowX = -1.35 + s * 0.25;
+        target.rElbowX = -1.35 - s * 0.25;
+
+        // Subtle turf kicks on foot strike
+        if (Math.abs(c) > 0.97) spawnDust(playerPos, 1);
+      }
+      else if (actionState === 'JUMP') {
+        actionTimer += dt;
+        const dur = 0.92;
+        const p = actionTimer / dur;
+
+        if (p < 0.15) {
+          // Crouch anticipation
+          const t = p / 0.15;
+          target.hipsY = -0.22 * t;
+          target.torsoRotX = 0.28 * t;
+          target.lHipX = -0.65 * t; target.rHipX = -0.65 * t;
+          target.lKneeX = 1.15 * t; target.rKneeX = 1.15 * t;
+          target.lShoulderX = 0.65 * t; target.rShoulderX = 0.65 * t;
+        } else if (p < 0.82) {
+          // Parabolic flight
+          const airP = (p - 0.15) / 0.67;
+          const arc = Math.sin(airP * Math.PI);
+          target.hipsY = arc * 1.18;
+          target.torsoRotX = 0.12 - arc * 0.08;
+          target.lHipX = -0.45 * arc - 0.2;
+          target.rHipX = -0.25 * arc + 0.1;
+          target.lKneeX = 0.95 * arc + 0.15;
+          target.rKneeX = 0.65 * arc + 0.15;
+          target.lShoulderX = -1.7 * arc;
+          target.rShoulderX = -1.7 * arc;
+          target.lShoulderZ = 0.45 * arc + 0.15;
+          target.rShoulderZ = -0.45 * arc - 0.15;
+          target.lElbowX = -0.5; target.rElbowX = -0.5;
+        } else if (p < 1.0) {
+          // Landing shock absorption
+          const landP = (p - 0.82) / 0.18;
+          const absorb = Math.sin(landP * Math.PI);
+          if (landP < 0.2) spawnDust(playerPos, 3);
+          target.hipsY = -0.20 * absorb;
+          target.torsoRotX = 0.25 * absorb;
+          target.lHipX = -0.55 * absorb; target.rHipX = -0.55 * absorb;
+          target.lKneeX = 1.05 * absorb; target.rKneeX = 1.05 * absorb;
+        } else {
+          actionState = isMoving ? 'RUN' : 'IDLE';
+        }
+      }
+      else if (actionState === 'ROLL') {
+        actionTimer += dt;
+        const dur = 0.85;
+        const p = actionTimer / dur;
+
+        if (p < 0.14) {
+          // Dive tuck entry
+          const t = p / 0.14;
+          target.hipsY = -0.25 * t;
+          target.rollRotX = 0.45 * t;
+          target.torsoRotX = 0.5 * t;
+          target.headRotX = 0.4 * t;
+          target.lHipX = -1.1 * t; target.rHipX = -1.1 * t;
+          target.lKneeX = 1.8 * t; target.rKneeX = 1.8 * t;
+          target.lShoulderX = -1.1 * t; target.rShoulderX = -1.1 * t;
+          target.lElbowX = -1.5; target.rElbowX = -1.5;
+        } else if (p < 0.82) {
+          // Full 360° tucked forward roll
+          const rollP = (p - 0.14) / 0.68;
+          const ease = rollP < 0.5
+            ? 2 * rollP * rollP
+            : 1 - Math.pow(-2 * rollP + 2, 2) / 2;
+          target.rollRotX = 0.45 + ease * (Math.PI * 2 - 0.45);
+          target.hipsY = -0.28 + Math.sin(rollP * Math.PI) * 0.18;
+          target.torsoRotX = 0.58;
+          target.headRotX = 0.52;
+          target.lHipX = -1.35; target.rHipX = -1.35;
+          target.lKneeX = 2.05; target.rKneeX = 2.05;
+          target.lShoulderX = -1.05; target.rShoulderX = -1.05;
+          target.lElbowX = -1.75; target.rElbowX = -1.75;
+          if (Math.random() < 0.45) spawnDust(playerPos, 1);
+        } else if (p < 1.0) {
+          // Un-tuck to feet
+          const recP = (p - 0.82) / 0.18;
+          target.rollRotX = Math.PI * 2;
+          target.hipsY = -0.18 * (1 - recP);
+          target.torsoRotX = 0.25 * (1 - recP);
+          target.lHipX = -0.5 * (1 - recP); target.rHipX = -0.5 * (1 - recP);
+          target.lKneeX = 0.9 * (1 - recP); target.rKneeX = 0.9 * (1 - recP);
+        } else {
+          pose.rollRotX = 0; // Reset wrapped 2π cleanly
+          actionState = isMoving ? 'RUN' : 'IDLE';
+        }
+      }
+
+      // Smoothly interpolate rig joints
+      const speed = actionState === 'ROLL' ? 24 : 16;
+      for (const k of Object.keys(pose)) {
+        if (k === 'rollRotX' && actionState === 'ROLL' && actionTimer > 0.1) {
+          pose.rollRotX = target.rollRotX; // Direct angle tracking during somersault
+        } else {
+          pose[k] = damp(pose[k], target[k], speed, dt);
+        }
+      }
+
+      // Apply transforms
+      playerRoot.position.copy(playerPos);
+      playerRoot.rotation.y = playerYaw;
+
+      rollPivot.position.y = 0.95 + pose.hipsY;
+      rollPivot.rotation.x = pose.rollRotX;
+
+      hips.rotation.x = pose.hipsRotX;
+      hips.rotation.y = pose.hipsRotY;
+      torsoGroup.rotation.x = pose.torsoRotX;
+      torsoGroup.rotation.y = pose.torsoRotY;
+      headGroup.rotation.x = pose.headRotX;
+
+      leftLeg.hipJoint.rotation.x = pose.lHipX;
+      leftLeg.knee.rotation.x = pose.lKneeX;
+      leftLeg.ankle.rotation.x = pose.lAnkleX;
+
+      rightLeg.hipJoint.rotation.x = pose.rHipX;
+      rightLeg.knee.rotation.x = pose.rKneeX;
+      rightLeg.ankle.rotation.x = pose.rAnkleX;
+
+      leftArm.shoulder.rotation.x = pose.lShoulderX;
+      leftArm.shoulder.rotation.z = pose.lShoulderZ;
+      leftArm.elbow.rotation.x = pose.lElbowX;
+
+      rightArm.shoulder.rotation.x = pose.rShoulderX;
+      rightArm.shoulder.rotation.z = pose.rShoulderZ;
+      rightArm.elbow.rotation.x = pose.rElbowX;
+
+      // Update turf dust particles
+      for (const p of dustParticles) {
+        if (!p.mesh.visible) continue;
+        p.life -= dt;
+        if (p.life <= 0) {
+          p.mesh.visible = false;
+        } else {
+          p.vel.y -= 5.5 * dt;
+          p.mesh.position.addScaledVector(p.vel, dt);
+          p.mesh.scale.setScalar(p.life * 1.6);
+        }
+      }
+
+      stateLabel.textContent = actionState;
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>

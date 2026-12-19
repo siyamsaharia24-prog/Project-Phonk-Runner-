@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Phonk Runner">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="35%" r="72%">
+      <stop offset="0%" stop-color="#2e0d5e" />
+      <stop offset="55%" stop-color="#14042b" />
+      <stop offset="100%" stop-color="#090214" />
+    </radialGradient>
+    <linearGradient id="track" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#c026d3" />
+      <stop offset="100%" stop-color="#22d3ee" />
+    </linearGradient>
+    <linearGradient id="sun" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fde047" />
+      <stop offset="50%" stop-color="#fb7185" />
+      <stop offset="100%" stop-color="#a855f7" />
+    </linearGradient>
+    <linearGradient id="note" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#67e8f9" />
+      <stop offset="55%" stop-color="#e879f9" />
+      <stop offset="100%" stop-color="#facc15" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)" />
+  <!-- Synthwave Sun -->
+  <circle cx="256" cy="210" r="118" fill="url(#sun)" opacity="0.95" />
+  <rect x="130" y="228" width="252" height="10" fill="#14042b" opacity="0.85" />
+  <rect x="130" y="252" width="252" height="13" fill="#14042b" opacity="0.9" />
+  <rect x="130" y="279" width="252" height="16" fill="#14042b" opacity="0.95" />
+  <!-- Horizon Glow Line -->
+  <rect x="0" y="308" width="512" height="6" fill="#22d3ee" />
+  <!-- Perspective Track Lanes -->
+  <polygon points="212,314 300,314 480,512 32,512" fill="#1e083b" />
+  <polygon points="248,314 264,314 282,512 230,512" fill="url(#track)" opacity="0.85" />
+  <line x1="212" y1="314" x2="40" y2="512" stroke="#f472b6" stroke-width="8" />
+  <line x1="300" y1="314" x2="472" y2="512" stroke="#22d3ee" stroke-width="8" />
+  <line x1="120" y1="416" x2="392" y2="416" stroke="#c026d3" stroke-width="5" opacity="0.7" />
+  <line x1="72" y1="468" x2="440" y2="468" stroke="#22d3ee" stroke-width="5" opacity="0.65" />
+  <!-- Dynamic Lightning Music Bolt Emblem -->
+  <g transform="translate(256 232)">
+    <circle cx="0" cy="0" r="108" fill="#090214" opacity="0.48" />
+    <circle cx="0" cy="0" r="102" fill="none" stroke="url(#note)" stroke-width="10" />
+    <!-- Stylized eighth-note / speed glyph -->
+    <path d="M-20 -58 L46 -78 L46 -22 L12 -12 L12 42 C12 64 -10 80 -34 78 C-56 76 -70 60 -66 40 C-62 20 -40 8 -18 10 C-12 10 -6 12 -2 14 L-2 -52 Z" fill="url(#note)" />
+    <path d="M46 -64 L76 -48 L76 -26 L46 -40 Z" fill="#fde047" />
+    <!-- Speed lines -->
+    <rect x="-86" y="-28" width="42" height="9" rx="4.5" fill="#67e8f9" />
+    <rect x="-98" y="-6" width="54" height="9" rx="4.5" fill="#f472b6" />
+    <rect x="-82" y="16" width="32" height="9" rx="4.5" fill="#facc15" />
+  </g>
+</svg>

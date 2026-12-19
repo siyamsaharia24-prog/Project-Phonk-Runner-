@@ -1,0 +1,728 @@
+import * as THREE from 'three';
+
+export type CharacterId = 'sm' | 'motu' | 'tung' | 'sheru';
+export type AnimMode = 'idle' | 'run' | 'apose';
+
+export interface CharacterRig {
+  id: CharacterId;
+  root: THREE.Group;
+  pelvis: THREE.Group;
+  spine: THREE.Group;
+  chest: THREE.Group;
+  head: THREE.Group;
+  armL: THREE.Group;
+  forearmL: THREE.Group;
+  armR: THREE.Group;
+  forearmR: THREE.Group;
+  thighL: THREE.Group;
+  kneeL: THREE.Group;
+  ankleL: THREE.Group;
+  thighR: THREE.Group;
+  kneeR: THREE.Group;
+  ankleR: THREE.Group;
+  basePelvisY: number;
+  spineBendScale: number;
+  armOutOffset: number;
+  armAPoseAngle: number;
+  strideScale: number;
+  lockHead: boolean;
+}
+
+function addMesh(
+  parent: THREE.Object3D,
+  geo: THREE.BufferGeometry,
+  mat: THREE.Material,
+  pos: [number, number, number] = [0, 0, 0],
+  rot: [number, number, number] = [0, 0, 0],
+  scale: [number, number, number] = [1, 1, 1]
+): THREE.Mesh {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(...pos);
+  m.rotation.set(...rot);
+  m.scale.set(...scale);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+
+function createWoodTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#a86428';
+  ctx.fillRect(0, 0, 256, 256);
+
+  for (let i = 0; i < 80; i++) {
+    const x = (i / 80) * 256;
+    ctx.strokeStyle =
+      i % 3 === 0 ? 'rgba(90, 44, 12, 0.5)' : 'rgba(196, 128, 60, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.bezierCurveTo(
+      x + Math.sin(i) * 4,
+      85,
+      x - Math.cos(i) * 4,
+      170,
+      x,
+      256
+    );
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function createEmptyRig(
+  id: CharacterId,
+  basePelvisY: number,
+  spineBendScale: number,
+  armOutOffset: number,
+  armAPoseAngle: number,
+  strideScale: number,
+  lockHead = false
+): CharacterRig {
+  const root = new THREE.Group();
+  const pelvis = new THREE.Group();
+  pelvis.position.y = basePelvisY;
+  root.add(pelvis);
+
+  const spine = new THREE.Group();
+  pelvis.add(spine);
+
+  const chest = new THREE.Group();
+  spine.add(chest);
+
+  const head = new THREE.Group();
+  chest.add(head);
+
+  const armL = new THREE.Group();
+  const forearmL = new THREE.Group();
+  armL.add(forearmL);
+  chest.add(armL);
+
+  const armR = new THREE.Group();
+  const forearmR = new THREE.Group();
+  armR.add(forearmR);
+  chest.add(armR);
+
+  const thighL = new THREE.Group();
+  const kneeL = new THREE.Group();
+  const ankleL = new THREE.Group();
+  thighL.add(kneeL);
+  kneeL.add(ankleL);
+  pelvis.add(thighL);
+
+  const thighR = new THREE.Group();
+  const kneeR = new THREE.Group();
+  const ankleR = new THREE.Group();
+  thighR.add(kneeR);
+  kneeR.add(ankleR);
+  pelvis.add(thighR);
+
+  return {
+    id,
+    root,
+    pelvis,
+    spine,
+    chest,
+    head,
+    armL,
+    forearmL,
+    armR,
+    forearmR,
+    thighL,
+    kneeL,
+    ankleL,
+    thighR,
+    kneeR,
+    ankleR,
+    basePelvisY,
+    spineBendScale,
+    armOutOffset,
+    armAPoseAngle,
+    strideScale,
+    lockHead,
+  };
+}
+
+function addEyes(
+  head: THREE.Object3D,
+  y: number,
+  z: number,
+  spread: number,
+  size: number,
+  browMat: THREE.Material
+) {
+  const scleraMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 });
+  const irisMat = new THREE.MeshStandardMaterial({ color: 0x1e130c, roughness: 0.2 });
+  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+  for (const side of [1, -1] as const) {
+    const eg = new THREE.Group();
+    eg.position.set(side * spread, y, z);
+    eg.rotation.y = side * 0.16;
+    head.add(eg);
+
+    addMesh(eg, new THREE.SphereGeometry(size, 14, 12), scleraMat, [0, 0, 0], [0, 0, 0], [1, 0.88, 0.55]);
+    addMesh(eg, new THREE.SphereGeometry(size * 0.55, 12, 10), irisMat, [0, 0, size * 0.42], [0, 0, 0], [1, 1, 0.45]);
+    addMesh(eg, new THREE.SphereGeometry(size * 0.16, 8, 8), whiteMat, [size * 0.2, size * 0.2, size * 0.58]);
+    addMesh(
+      eg,
+      new THREE.CapsuleGeometry(size * 0.24, size * 1.1, 4, 8),
+      browMat,
+      [0, size * 1.15, size * 0.2],
+      [0, 0, Math.PI / 2 + side * -0.1]
+    );
+  }
+}
+
+// =====================================================================
+// CHARACTER 1: SM
+// =====================================================================
+function buildSM(): CharacterRig {
+  const r = createEmptyRig('sm', 0.93, 1.0, 0.0, 0.62, 1.0);
+
+  const skin = new THREE.MeshStandardMaterial({ color: 0xd39069, roughness: 0.55 });
+  const hair = new THREE.MeshStandardMaterial({ color: 0x161923, roughness: 0.45 });
+  const blue = new THREE.MeshStandardMaterial({ color: 0x2d66ca, roughness: 0.6 });
+  const white = new THREE.MeshStandardMaterial({ color: 0xe7edf6, roughness: 0.55 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xe2ad2f, roughness: 0.3, metalness: 0.72 });
+  const tee = new THREE.MeshStandardMaterial({ color: 0x191c24, roughness: 0.85 });
+  const pants = new THREE.MeshStandardMaterial({ color: 0x252a36, roughness: 0.74 });
+  const harness = new THREE.MeshStandardMaterial({ color: 0x202531, roughness: 0.65 });
+  const silver = new THREE.MeshStandardMaterial({ color: 0x9aa4b8, roughness: 0.26, metalness: 0.85 });
+  const cyan = new THREE.MeshStandardMaterial({
+    color: 0x67e8f9,
+    emissive: new THREE.Color(0x22d3ee),
+    emissiveIntensity: 1.9,
+  });
+  const soleMat = new THREE.MeshStandardMaterial({ color: 0xdce2ec, roughness: 0.68 });
+
+  // Pelvis & Belt
+  addMesh(r.pelvis, new THREE.CylinderGeometry(0.155, 0.14, 0.19, 18), pants, [0, 0, 0], [0, 0, 0], [1.08, 1, 0.78]);
+  addMesh(r.pelvis, new THREE.CylinderGeometry(0.165, 0.165, 0.05, 18), harness, [0, 0.065, 0], [0, 0, 0], [1.08, 1, 0.8]);
+  addMesh(r.pelvis, new THREE.BoxGeometry(0.06, 0.042, 0.02), silver, [0, 0.065, 0.132]);
+  addMesh(r.pelvis, new THREE.CylinderGeometry(0.026, 0.026, 0.015, 6), cyan, [0.145, 0.055, 0.09], [Math.PI / 2, 0, -0.7]);
+
+  // Spine & Chest (Bomber Hoodie + Harness)
+  r.spine.position.y = 0.08;
+  addMesh(r.spine, new THREE.CylinderGeometry(0.15, 0.14, 0.16, 18), tee, [0, 0.07, 0], [0, 0, 0], [1.08, 1, 0.75]);
+
+  r.chest.position.y = 0.16;
+  addMesh(r.chest, new THREE.CylinderGeometry(0.18, 0.15, 0.28, 18), tee, [0, 0.13, 0], [0, 0, 0], [1.1, 1, 0.76]);
+
+  for (const s of [1, -1] as const) {
+    const tStart = s === 1 ? 0.3 : Math.PI - 0.06;
+    const tLen = Math.PI - 0.24;
+    addMesh(r.chest, new THREE.CylinderGeometry(0.186, 0.164, 0.23, 20, 1, false, tStart, tLen), blue, [0, 0.04, 0], [0, 0, 0], [1.1, 1, 0.79]);
+    addMesh(r.chest, new THREE.CylinderGeometry(0.184, 0.19, 0.11, 20, 1, false, tStart, tLen), white, [0, 0.2, 0], [0, 0, 0], [1.11, 1, 0.8]);
+    addMesh(r.chest, new THREE.BoxGeometry(0.012, 0.32, 0.014), gold, [s * 0.055, 0.06, 0.136]);
+    addMesh(r.chest, new THREE.BoxGeometry(0.032, 0.28, 0.24), harness, [s * 0.09, 0.14, 0.01]);
+  }
+  addMesh(r.chest, new THREE.BoxGeometry(0.18, 0.024, 0.02), harness, [0, 0.15, 0.142]);
+  addMesh(r.chest, new THREE.BoxGeometry(0.18, 0.024, 0.02), harness, [0, 0.08, 0.142]);
+  addMesh(r.chest, new THREE.BoxGeometry(0.045, 0.032, 0.02), silver, [0, 0.15, 0.15]);
+  addMesh(r.chest, new THREE.BoxGeometry(0.045, 0.032, 0.02), silver, [0, 0.08, 0.15]);
+  addMesh(r.chest, new THREE.BoxGeometry(0.058, 0.075, 0.026), harness, [-0.09, 0.11, 0.148]);
+  addMesh(r.chest, new THREE.ConeGeometry(0.018, 0.028, 3), gold, [-0.09, 0.115, 0.163]);
+  addMesh(r.chest, new THREE.CylinderGeometry(0.024, 0.024, 0.01, 6), cyan, [0.09, 0.15, 0.155], [Math.PI / 2, 0, 0]);
+  // Hood collar
+  addMesh(r.chest, new THREE.TorusGeometry(0.105, 0.036, 10, 20, Math.PI * 1.25), blue, [0, 0.27, -0.02], [Math.PI / 2 - 0.2, 0, -Math.PI * 0.12]);
+
+  // Head & Wavy Hair
+  r.head.position.set(0, 0.36, 0.01);
+  addMesh(r.head, new THREE.CylinderGeometry(0.056, 0.068, 0.11, 14), skin, [0, -0.04, 0]);
+  addMesh(r.head, new THREE.SphereGeometry(0.118, 22, 18), skin, [0, 0.095, 0], [0, 0, 0], [0.95, 1.15, 1]);
+  addMesh(r.head, new THREE.SphereGeometry(0.126, 20, 16, 0, Math.PI * 2, 0, Math.PI * 0.62), hair, [0, 0.115, -0.01], [-0.25, 0, 0], [1.03, 1.06, 1.08]);
+  for (let i = -2; i <= 2; i++) {
+    addMesh(r.head, new THREE.SphereGeometry(0.038, 10, 10), hair, [i * 0.035, 0.215, 0.03 + (i % 2) * 0.03], [0, 0, 0], [1.1, 0.85, 1.3]);
+  }
+  addMesh(r.head, new THREE.CapsuleGeometry(0.011, 0.026, 4, 8), skin, [0, 0.085, 0.114], [-0.2, 0, 0]);
+  addEyes(r.head, 0.105, 0.102, 0.042, 0.016, hair);
+
+  // Arms
+  const buildArm = (arm: THREE.Group, forearm: THREE.Group, side: 1 | -1) => {
+    arm.position.set(side * 0.205, 0.21, 0);
+    addMesh(arm, new THREE.SphereGeometry(0.066, 14, 12), white);
+    addMesh(arm, new THREE.CylinderGeometry(0.062, 0.056, 0.11, 14), white, [0, -0.06, 0]);
+    addMesh(arm, new THREE.CylinderGeometry(0.058, 0.048, 0.11, 14), blue, [0, -0.17, 0]);
+    forearm.position.set(0, -0.26, 0);
+    addMesh(forearm, new THREE.CylinderGeometry(0.042, 0.029, 0.23, 14), skin, [0, -0.115, 0]);
+    if (side === 1) {
+      addMesh(forearm, new THREE.BoxGeometry(0.05, 0.13, 0.056), harness, [0.02, -0.11, 0]);
+      addMesh(forearm, new THREE.BoxGeometry(0.01, 0.09, 0.024), cyan, [0.046, -0.11, 0]);
+    } else {
+      addMesh(forearm, new THREE.CylinderGeometry(0.046, 0.046, 0.03, 14), harness, [0, -0.06, 0]);
+    }
+    addMesh(forearm, new THREE.BoxGeometry(0.036, 0.06, 0.05), harness, [0, -0.255, 0]);
+    addMesh(forearm, new THREE.CapsuleGeometry(0.014, 0.035, 4, 8), skin, [0, -0.295, 0]);
+  };
+  buildArm(r.armL, r.forearmL, 1);
+  buildArm(r.armR, r.forearmR, -1);
+
+  // Legs
+  const buildLeg = (thigh: THREE.Group, knee: THREE.Group, ankle: THREE.Group, side: 1 | -1) => {
+    thigh.position.set(side * 0.105, -0.04, 0);
+    addMesh(thigh, new THREE.CylinderGeometry(0.088, 0.068, 0.40, 14), pants, [0, -0.20, 0]);
+    addMesh(thigh, new THREE.BoxGeometry(0.055, 0.12, 0.07), harness, [side * 0.082, -0.18, 0]);
+    knee.position.set(0, -0.40, 0);
+    addMesh(knee, new THREE.CylinderGeometry(0.048, 0.048, 0.025, 6), silver, [0, 0, 0.066], [Math.PI / 2, 0, 0]);
+    addMesh(knee, new THREE.CylinderGeometry(0.068, 0.054, 0.24, 14), pants, [0, -0.12, 0]);
+    addMesh(knee, new THREE.CylinderGeometry(0.06, 0.056, 0.15, 14), harness, [0, -0.31, 0]);
+    ankle.position.set(0, -0.38, 0);
+    addMesh(ankle, new THREE.CapsuleGeometry(0.05, 0.09, 6, 12), harness, [0, -0.045, 0.045], [Math.PI / 2, 0, 0], [1, 1, 0.78]);
+    addMesh(ankle, new THREE.BoxGeometry(0.098, 0.036, 0.23), soleMat, [0, -0.092, 0.04]);
+    addMesh(ankle, new THREE.BoxGeometry(0.104, 0.014, 0.07), cyan, [0, -0.085, 0.01]);
+  };
+  buildLeg(r.thighL, r.kneeL, r.ankleL, 1);
+  buildLeg(r.thighR, r.kneeR, r.ankleR, -1);
+
+  return r;
+}
+
+// =====================================================================
+// CHARACTER 2: MOTU
+// =====================================================================
+function buildMotu(): CharacterRig {
+  const r = createEmptyRig('motu', 0.62, 0.72, 0.24, 0.78, 0.92);
+
+  const skin = new THREE.MeshStandardMaterial({ color: 0xe39e7e, roughness: 0.5 });
+  const red = new THREE.MeshStandardMaterial({ color: 0xc91418, roughness: 0.72 });
+  const navy = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.38, metalness: 0.1 });
+  const mustard = new THREE.MeshStandardMaterial({ color: 0xb48c18, roughness: 0.78 });
+  const brown = new THREE.MeshStandardMaterial({ color: 0x422522, roughness: 0.5 });
+  const black = new THREE.MeshStandardMaterial({ color: 0x111217, roughness: 0.6 });
+  const teeth = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 });
+
+  // Pelvis & Big Round Red Kurta Belly
+  addMesh(r.pelvis, new THREE.CylinderGeometry(0.30, 0.24, 0.16, 22), red, [0, 0.01, 0], [0, 0, 0], [1, 1, 0.92]);
+  r.spine.position.y = 0.07;
+  addMesh(r.spine, new THREE.SphereGeometry(0.315, 24, 18), red, [0, 0.12, 0], [0, 0, 0], [1, 0.85, 0.94]);
+
+  r.chest.position.y = 0.22;
+  addMesh(r.chest, new THREE.CylinderGeometry(0.19, 0.28, 0.26, 22), red, [0, 0.12, 0], [0, 0, 0], [1.04, 1, 0.9]);
+  for (const s of [1, -1] as const) {
+    const tStart = s === 1 ? 0.34 : Math.PI - 0.08;
+    const tLen = Math.PI - 0.26;
+    addMesh(r.chest, new THREE.CylinderGeometry(0.24, 0.31, 0.33, 20, 1, false, tStart, tLen), navy, [0, 0.07, 0], [0, 0, 0], [1.05, 1, 0.94]);
+    addMesh(r.chest, new THREE.CylinderGeometry(0.238, 0.306, 0.33, 14, 1, false, Math.PI * 0.78, Math.PI * 0.44), navy, [0, 0.07, 0], [0, 0, 0], [1.05, 1, 0.94]);
+  }
+
+  // Cartoon Bald Head + Side Hair Tufts + Handlebar Mustache
+  r.head.position.set(0, 0.29, 0.015);
+  addMesh(r.head, new THREE.CylinderGeometry(0.115, 0.135, 0.09, 16), skin, [0, 0, 0]);
+  addMesh(r.head, new THREE.SphereGeometry(0.175, 24, 20), skin, [0, 0.18, 0], [0, 0, 0], [0.95, 1.24, 0.96]);
+  addMesh(r.head, new THREE.SphereGeometry(0.038, 14, 12), skin, [0, 0.18, 0.178], [0, 0, 0], [1.12, 0.92, 1.08]);
+  addEyes(r.head, 0.23, 0.148, 0.056, 0.032, black);
+
+  for (const s of [1, -1] as const) {
+    addMesh(r.head, new THREE.SphereGeometry(0.03, 10, 10), skin, [s * 0.165, 0.21, 0], [0, 0, 0], [0.55, 1, 0.7]);
+    for (let k = 0; k < 4; k++) {
+      addMesh(r.head, new THREE.ConeGeometry(0.02, 0.09, 8), black, [s * 0.17, 0.19 - k * 0.022, -0.03], [0, 0, s * -(Math.PI * 0.48 + k * 0.2)]);
+    }
+    const stache = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.148, 0.172),
+      new THREE.Vector3(s * 0.045, 0.132, 0.168),
+      new THREE.Vector3(s * 0.092, 0.138, 0.145),
+      new THREE.Vector3(s * 0.096, 0.168, 0.128),
+    ]);
+    addMesh(r.head, new THREE.TubeGeometry(stache, 14, 0.015, 8, false), black);
+  }
+  addMesh(r.head, new THREE.SphereGeometry(0.034, 12, 10), black, [0, 0.105, 0.158], [0, 0, 0], [1.35, 0.55, 0.45]);
+  addMesh(r.head, new THREE.BoxGeometry(0.06, 0.012, 0.016), teeth, [0, 0.114, 0.165]);
+
+  // Arms
+  const buildArm = (arm: THREE.Group, forearm: THREE.Group, side: 1 | -1) => {
+    arm.position.set(side * 0.275, 0.185, 0);
+    addMesh(arm, new THREE.SphereGeometry(0.074, 12, 10), red);
+    addMesh(arm, new THREE.CylinderGeometry(0.074, 0.06, 0.22, 14), red, [0, -0.11, 0]);
+    forearm.position.set(0, -0.22, 0);
+    addMesh(forearm, new THREE.CylinderGeometry(0.06, 0.046, 0.19, 14), red, [0, -0.095, 0]);
+    addMesh(forearm, new THREE.SphereGeometry(0.042, 12, 10), skin, [0, -0.22, 0], [0, 0, 0], [0.85, 1.15, 0.95]);
+  };
+  buildArm(r.armL, r.forearmL, 1);
+  buildArm(r.armR, r.forearmR, -1);
+
+  // Legs
+  const buildLeg = (thigh: THREE.Group, knee: THREE.Group, ankle: THREE.Group, side: 1 | -1) => {
+    thigh.position.set(side * 0.135, -0.04, 0);
+    addMesh(thigh, new THREE.CylinderGeometry(0.102, 0.072, 0.26, 14), mustard, [0, -0.13, 0]);
+    knee.position.set(0, -0.26, 0);
+    addMesh(knee, new THREE.CylinderGeometry(0.072, 0.048, 0.24, 14), mustard, [0, -0.12, 0]);
+    ankle.position.set(0, -0.24, 0);
+    addMesh(ankle, new THREE.CapsuleGeometry(0.055, 0.095, 6, 12), brown, [0, -0.038, 0.045], [Math.PI / 2, 0, 0], [1.12, 1, 0.72]);
+  };
+  buildLeg(r.thighL, r.kneeL, r.ankleL, 1);
+  buildLeg(r.thighR, r.kneeR, r.ankleR, -1);
+
+  return r;
+}
+
+// =====================================================================
+// CHARACTER 3: TUNG TUNG SAHUR
+// =====================================================================
+function buildTungTungSahur(): CharacterRig {
+  const r = createEmptyRig('tung', 0.72, 0.32, 0.14, 0.68, 1.0, true);
+
+  const woodTex = createWoodTexture();
+  const wood = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.62, metalness: 0.04 });
+  const groove = new THREE.MeshStandardMaterial({ color: 0x5c3010, roughness: 0.75 });
+  const batMat = new THREE.MeshStandardMaterial({ color: 0xb87638, map: woodTex, roughness: 0.5 });
+
+  r.spine.position.y = 0.06;
+  r.chest.position.y = 0.14;
+
+  // Continuous Cylindrical Carved Wooden Log Body + Head
+  addMesh(r.chest, new THREE.CylinderGeometry(0.176, 0.17, 1.06, 26), wood, [0, 0.31, 0]);
+  addMesh(r.chest, new THREE.SphereGeometry(0.175, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), wood, [0, 0.84, 0], [0, 0, 0], [1, 0.35, 1]);
+
+  r.head.position.set(0, 0.60, 0);
+  addEyes(r.head, 0.075, 0.158, 0.072, 0.038, groove);
+  addMesh(r.head, new THREE.CapsuleGeometry(0.022, 0.072, 6, 10), wood, [0, 0.048, 0.184], [-0.22, 0, 0]);
+  const smile = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.085, -0.02, 0.155),
+    new THREE.Vector3(0, -0.056, 0.184),
+    new THREE.Vector3(0.085, -0.02, 0.155),
+  ]);
+  addMesh(r.head, new THREE.TubeGeometry(smile, 14, 0.007, 6, false), groove);
+
+  // Slim Wooden Arms + Baseball Bat in Right Hand (-X)
+  const buildArm = (arm: THREE.Group, forearm: THREE.Group, side: 1 | -1) => {
+    arm.position.set(side * 0.175, 0.24, 0);
+    addMesh(arm, new THREE.SphereGeometry(0.038, 10, 10), wood);
+    addMesh(arm, new THREE.CylinderGeometry(0.036, 0.033, 0.23, 12), wood, [0, -0.115, 0]);
+    forearm.position.set(0, -0.23, 0);
+    addMesh(forearm, new THREE.CylinderGeometry(0.033, 0.026, 0.21, 12), wood, [0, -0.105, 0]);
+    addMesh(forearm, new THREE.SphereGeometry(0.03, 10, 10), wood, [0, -0.23, 0], [0, 0, 0], [0.85, 1.15, 0.95]);
+
+    if (side === -1) {
+      const bat = new THREE.Group();
+      bat.position.set(-0.015, -0.24, 0.015);
+      bat.rotation.set(0.28, 0, 0.65);
+      forearm.add(bat);
+      addMesh(bat, new THREE.CylinderGeometry(0.038, 0.015, 0.62, 16), batMat, [0, 0.28, 0]);
+      addMesh(bat, new THREE.SphereGeometry(0.038, 12, 10), batMat, [0, 0.59, 0], [0, 0, 0], [1, 0.5, 1]);
+    }
+  };
+  buildArm(r.armL, r.forearmL, 1);
+  buildArm(r.armR, r.forearmR, -1);
+
+  // Slim Wooden Legs + Carved Feet
+  const buildLeg = (thigh: THREE.Group, knee: THREE.Group, ankle: THREE.Group, side: 1 | -1) => {
+    thigh.position.set(side * 0.09, -0.02, 0);
+    addMesh(thigh, new THREE.CylinderGeometry(0.05, 0.04, 0.31, 12), wood, [0, -0.155, 0]);
+    knee.position.set(0, -0.31, 0);
+    addMesh(knee, new THREE.SphereGeometry(0.044, 10, 10), wood);
+    addMesh(knee, new THREE.CylinderGeometry(0.042, 0.036, 0.31, 12), wood, [0, -0.155, 0]);
+    ankle.position.set(0, -0.31, 0);
+    addMesh(ankle, new THREE.BoxGeometry(0.08, 0.052, 0.175), wood, [0, -0.054, 0.04]);
+  };
+  buildLeg(r.thighL, r.kneeL, r.ankleL, 1);
+  buildLeg(r.thighR, r.kneeR, r.ankleR, -1);
+
+  return r;
+}
+
+// =====================================================================
+// CHARACTER 4: SHERU VAI
+// =====================================================================
+function buildSheruVai(): CharacterRig {
+  const r = createEmptyRig('sheru', 0.96, 1.0, 0.04, 0.54, 1.04);
+
+  const cream = new THREE.MeshStandardMaterial({ color: 0xe8dfd0, roughness: 0.74 });
+  const vest = new THREE.MeshStandardMaterial({ color: 0xded4c3, roughness: 0.7 });
+  const shirt = new THREE.MeshStandardMaterial({ color: 0xf5f3ee, roughness: 0.62 });
+  const fur = new THREE.MeshStandardMaterial({ color: 0xf1ece2, roughness: 0.78 });
+  const mane = new THREE.MeshStandardMaterial({ color: 0xe2d5be, roughness: 0.66 });
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0x8a544f, roughness: 0.35 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xf0b933, roughness: 0.2, metalness: 0.92 });
+  const lens = new THREE.MeshStandardMaterial({ color: 0x0b0e14, roughness: 0.08, metalness: 0.45 });
+  const silver = new THREE.MeshStandardMaterial({ color: 0xaab4c8, roughness: 0.25, metalness: 0.85 });
+  const sole = new THREE.MeshStandardMaterial({ color: 0x3b2c25, roughness: 0.65 });
+
+  // Pelvis & Tailored Cream 3-Piece Suit
+  addMesh(r.pelvis, new THREE.CylinderGeometry(0.16, 0.145, 0.18, 18), cream, [0, 0.01, 0], [0, 0, 0], [1.06, 1, 0.78]);
+  r.spine.position.y = 0.08;
+  addMesh(r.spine, new THREE.CylinderGeometry(0.172, 0.15, 0.18, 18), vest, [0, 0.08, 0], [0, 0, 0], [1.08, 1, 0.76]);
+
+  r.chest.position.y = 0.17;
+  addMesh(r.chest, new THREE.CylinderGeometry(0.198, 0.17, 0.28, 18), vest, [0, 0.13, 0], [0, 0, 0], [1.08, 1, 0.76]);
+  addMesh(r.chest, new THREE.ConeGeometry(0.075, 0.14, 10), shirt, [0, 0.21, 0.142], [Math.PI, 0, 0], [1, 1, 0.35]);
+
+  for (const s of [1, -1] as const) {
+    const tStart = s === 1 ? 0.3 : Math.PI - 0.06;
+    const tLen = Math.PI - 0.24;
+    addMesh(r.chest, new THREE.CylinderGeometry(0.208, 0.184, 0.43, 20, 1, false, tStart, tLen), cream, [0, 0.05, 0], [0, 0, 0], [1.11, 1, 0.8]);
+    addMesh(r.chest, new THREE.CylinderGeometry(0.206, 0.182, 0.43, 14, 1, false, Math.PI * 0.78, Math.PI * 0.44), cream, [0, 0.05, 0], [0, 0, 0], [1.11, 1, 0.8]);
+    addMesh(r.chest, new THREE.BoxGeometry(0.042, 0.23, 0.018), cream, [s * 0.072, 0.165, 0.152], [-0.08, s * 0.24, s * -0.2]);
+  }
+  addMesh(r.chest, new THREE.BoxGeometry(0.044, 0.032, 0.012), shirt, [0.115, 0.135, 0.148], [0, 0.28, -0.15]);
+
+  // Gold Cuban-Link Chain
+  const chainCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.065, 0.29, 0.06),
+    new THREE.Vector3(0, 0.228, 0.146),
+    new THREE.Vector3(0.065, 0.29, 0.06),
+  ]);
+  addMesh(r.chest, new THREE.TubeGeometry(chainCurve, 16, 0.013, 8, false), gold);
+
+  // White Lion Head, Voluminous Mane & Aviator Sunglasses
+  r.head.position.set(0, 0.38, 0.01);
+  addMesh(r.head, new THREE.CylinderGeometry(0.075, 0.09, 0.11, 14), fur, [0, -0.04, 0]);
+  addMesh(r.head, new THREE.SphereGeometry(0.122, 20, 18), fur, [0, 0.105, 0], [0, 0, 0], [1.02, 1.08, 1.06]);
+  addMesh(r.head, new THREE.SphereGeometry(0.066, 16, 12), fur, [0, 0.068, 0.105], [0, 0, 0], [1.05, 0.85, 1.15]);
+  addMesh(r.head, new THREE.ConeGeometry(0.024, 0.026, 3), noseMat, [0, 0.088, 0.172], [Math.PI * 0.55, Math.PI, 0]);
+  addMesh(r.head, new THREE.SphereGeometry(0.205, 20, 18), mane, [0, 0.095, -0.045], [0, 0, 0], [1.06, 1.18, 0.78]);
+
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    addMesh(
+      r.head,
+      new THREE.ConeGeometry(0.065, 0.15, 8),
+      i % 2 === 0 ? mane : fur,
+      [Math.cos(a) * 0.16, 0.11 + Math.sin(a) * 0.17, -0.01],
+      [0.2, 0, a - Math.PI / 2]
+    );
+  }
+  for (const s of [1, -1] as const) {
+    addMesh(r.head, new THREE.SphereGeometry(0.036, 10, 10), fur, [s * 0.105, 0.215, 0.01], [0, 0, 0], [0.85, 1.05, 0.55]);
+    addMesh(r.head, new THREE.BoxGeometry(0.056, 0.04, 0.012), lens, [s * 0.042, 0.125, 0.132], [0, s * 0.14, s * -0.06]);
+    addMesh(r.head, new THREE.TorusGeometry(0.03, 0.003, 6, 16), silver, [s * 0.042, 0.125, 0.136], [0, s * 0.14, 0], [1.05, 0.82, 1]);
+  }
+  addMesh(r.head, new THREE.BoxGeometry(0.04, 0.004, 0.006), silver, [0, 0.142, 0.142]);
+
+  // Arms
+  const buildArm = (arm: THREE.Group, forearm: THREE.Group, side: 1 | -1) => {
+    arm.position.set(side * 0.23, 0.225, 0);
+    addMesh(arm, new THREE.SphereGeometry(0.072, 12, 10), cream);
+    addMesh(arm, new THREE.CylinderGeometry(0.07, 0.056, 0.27, 14), cream, [0, -0.135, 0]);
+    forearm.position.set(0, -0.27, 0);
+    addMesh(forearm, new THREE.CylinderGeometry(0.056, 0.045, 0.24, 14), cream, [0, -0.12, 0]);
+    addMesh(forearm, new THREE.CylinderGeometry(0.042, 0.04, 0.025, 12), shirt, [0, -0.245, 0]);
+    addMesh(forearm, new THREE.SphereGeometry(0.042, 12, 10), fur, [0, -0.285, 0], [0, 0, 0], [0.82, 1.15, 0.95]);
+  };
+  buildArm(r.armL, r.forearmL, 1);
+  buildArm(r.armR, r.forearmR, -1);
+
+  // Legs
+  const buildLeg = (thigh: THREE.Group, knee: THREE.Group, ankle: THREE.Group, side: 1 | -1) => {
+    thigh.position.set(side * 0.11, -0.04, 0);
+    addMesh(thigh, new THREE.CylinderGeometry(0.095, 0.072, 0.42, 14), cream, [0, -0.21, 0]);
+    knee.position.set(0, -0.42, 0);
+    addMesh(knee, new THREE.CylinderGeometry(0.072, 0.056, 0.39, 14), cream, [0, -0.195, 0]);
+    ankle.position.set(0, -0.40, 0);
+    addMesh(ankle, new THREE.CapsuleGeometry(0.044, 0.115, 6, 12), cream, [0, -0.058, 0.052], [Math.PI / 2, 0, 0], [1, 1, 0.68]);
+    addMesh(ankle, new THREE.BoxGeometry(0.088, 0.016, 0.21), sole, [0, -0.092, 0.05]);
+  };
+  buildLeg(r.thighL, r.kneeL, r.ankleL, 1);
+  buildLeg(r.thighR, r.kneeR, r.ankleR, -1);
+
+  return r;
+}
+
+export function createCharacter(id: CharacterId): CharacterRig {
+  switch (id) {
+    case 'sm':
+      return buildSM();
+    case 'motu':
+      return buildMotu();
+    case 'tung':
+      return buildTungTungSahur();
+    case 'sheru':
+      return buildSheruVai();
+  }
+}
+
+// =====================================================================
+// RUNNING & JUMP ANIMATION CONTROLLER
+// =====================================================================
+export class CharacterAnimator {
+  public rig: CharacterRig;
+  private mode: AnimMode = 'idle';
+  private speed = 1.0;
+  private elapsed = 0;
+  private runPhase = 0;
+  private isJumping = false;
+  private jumpTime = 0;
+
+  private cur = {
+    pelvisY: 0,
+    pelvisRotY: 0,
+    spineX: 0,
+    chestY: 0,
+    headX: 0,
+    armLX: 0,
+    armLZ: 0.16,
+    forearmLX: -0.3,
+    armRX: 0,
+    armRZ: -0.16,
+    forearmRX: -0.3,
+    thighLX: 0,
+    kneeLX: 0.04,
+    ankleLX: 0,
+    thighRX: 0,
+    kneeRX: 0.04,
+    ankleRX: 0,
+  };
+
+  constructor(rig: CharacterRig) {
+    this.rig = rig;
+    this.cur.pelvisY = rig.basePelvisY;
+  }
+
+  public setMode(mode: AnimMode) {
+    this.mode = mode;
+  }
+
+  public setSpeed(speed: number) {
+    this.speed = THREE.MathUtils.clamp(speed, 0.5, 1.8);
+  }
+
+  public jump() {
+    if (this.isJumping && this.jumpTime < 0.85) return;
+    this.isJumping = true;
+    this.jumpTime = 0;
+  }
+
+  public update(dt: number) {
+    const safeDt = Math.min(dt, 0.05);
+    this.elapsed += safeDt;
+    const r = this.rig;
+
+    let tPelvisY = r.basePelvisY;
+    let tPelvisRotY = 0;
+    let tSpineX = 0;
+    let tChestY = 0;
+    let tHeadX = 0;
+    let tArmLX = 0;
+    let tArmLZ = 0.16 + r.armOutOffset;
+    let tForearmLX = -0.3;
+    let tArmRX = 0;
+    let tArmRZ = -0.16 - r.armOutOffset;
+    let tForearmRX = -0.3;
+    let tThighLX = 0;
+    let tKneeLX = 0.04;
+    let tAnkleLX = 0;
+    let tThighRX = 0;
+    let tKneeRX = 0.04;
+    let tAnkleRX = 0;
+
+    if (this.mode === 'apose') {
+      tArmLZ = r.armAPoseAngle;
+      tArmRZ = -r.armAPoseAngle;
+      tForearmLX = -0.12;
+      tForearmRX = -0.12;
+    } else if (this.mode === 'run') {
+      this.runPhase += safeDt * 9.8 * this.speed;
+      const pL = this.runPhase;
+      const pR = this.runPhase + Math.PI;
+      const s = r.strideScale;
+
+      tPelvisY = r.basePelvisY - 0.04 + Math.sin(pL * 2 - 0.65) * 0.052;
+      tPelvisRotY = Math.sin(pL) * 0.15;
+      tSpineX = (0.22 + this.speed * 0.05) * r.spineBendScale;
+      tChestY = -Math.sin(pL) * 0.18 * r.spineBendScale;
+      tHeadX = r.lockHead ? 0 : -0.14;
+
+      tArmLX = (Math.sin(pL) * 0.88 - 0.08) * s;
+      tArmRX = (Math.sin(pR) * 0.88 - 0.08) * s;
+      tForearmLX = -1.48 - Math.max(0, -Math.sin(pL)) * 0.28;
+      tForearmRX = -1.48 - Math.max(0, -Math.sin(pR)) * 0.28;
+
+      const swingL = 0.5 + 0.5 * Math.cos(pL);
+      const swingR = 0.5 + 0.5 * Math.cos(pR);
+      tThighLX = (-0.88 * Math.sin(pL) - 0.14 * Math.sin(2 * pL)) * s;
+      tKneeLX = 0.14 + swingL * 1.28;
+      tAnkleLX = -0.22 * Math.sin(pL) - 0.15 * swingL + 0.12;
+
+      tThighRX = (-0.88 * Math.sin(pR) - 0.14 * Math.sin(2 * pR)) * s;
+      tKneeRX = 0.14 + swingR * 1.28;
+      tAnkleRX = -0.22 * Math.sin(pR) - 0.15 * swingR + 0.12;
+    } else {
+      const breath = Math.sin(this.elapsed * 2.2);
+      tPelvisY = r.basePelvisY + breath * 0.006;
+      tSpineX = 0.02 * r.spineBendScale;
+      tArmLX = 0.05 + Math.sin(this.elapsed * 1.1) * 0.03;
+      tArmRX = 0.05 - Math.sin(this.elapsed * 1.1) * 0.03;
+    }
+
+    // Multi-Phase Jump Overlay
+    let airY = 0;
+    if (this.isJumping) {
+      this.jumpTime += safeDt;
+      if (this.jumpTime < 0.13) {
+        const u = THREE.MathUtils.smoothstep(this.jumpTime / 0.13, 0, 1);
+        tPelvisY -= 0.15 * u;
+        tKneeLX = tKneeRX = THREE.MathUtils.lerp(tKneeLX, 0.85, u);
+        tThighLX = tThighRX = THREE.MathUtils.lerp(tThighLX, -0.45, u);
+        tArmLX = tArmRX = THREE.MathUtils.lerp(tArmLX, 0.65, u);
+      } else if (this.jumpTime < 0.77) {
+        const u = (this.jumpTime - 0.13) / 0.64;
+        airY = 4 * 0.95 * u * (1 - u);
+        const tuck = u < 0.5 ? u * 2 : (1 - u) * 2;
+        tThighLX = -0.95 * tuck - 0.25;
+        tKneeLX = 1.3 * tuck + 0.3;
+        tThighRX = 0.22 * tuck - 0.2;
+        tKneeRX = 0.45;
+        tArmLX = -1.45 * tuck - 0.3;
+        tArmRX = -1.1 * tuck - 0.3;
+        tArmLZ = 0.38 + r.armOutOffset;
+        tArmRZ = -0.38 - r.armOutOffset;
+        tForearmLX = tForearmRX = -1.0;
+      } else if (this.jumpTime < 1.02) {
+        const l = (this.jumpTime - 0.77) / 0.25;
+        const impact = Math.sin(l * Math.PI);
+        tPelvisY -= 0.14 * impact;
+        tKneeLX = tKneeRX = THREE.MathUtils.lerp(tKneeLX, 0.82, impact);
+        tThighLX = tThighRX = THREE.MathUtils.lerp(tThighLX, -0.42, impact);
+      } else {
+        this.isJumping = false;
+      }
+    }
+
+    const k = this.isJumping ? 20 : 14;
+    this.cur.pelvisY = THREE.MathUtils.damp(this.cur.pelvisY, tPelvisY, k, safeDt);
+    this.cur.pelvisRotY = THREE.MathUtils.damp(this.cur.pelvisRotY, tPelvisRotY, k, safeDt);
+    this.cur.spineX = THREE.MathUtils.damp(this.cur.spineX, tSpineX, k, safeDt);
+    this.cur.chestY = THREE.MathUtils.damp(this.cur.chestY, tChestY, k, safeDt);
+    this.cur.headX = THREE.MathUtils.damp(this.cur.headX, tHeadX, k, safeDt);
+    this.cur.armLX = THREE.MathUtils.damp(this.cur.armLX, tArmLX, k, safeDt);
+    this.cur.armLZ = THREE.MathUtils.damp(this.cur.armLZ, tArmLZ, k, safeDt);
+    this.cur.forearmLX = THREE.MathUtils.damp(this.cur.forearmLX, tForearmLX, k, safeDt);
+    this.cur.armRX = THREE.MathUtils.damp(this.cur.armRX, tArmRX, k, safeDt);
+    this.cur.armRZ = THREE.MathUtils.damp(this.cur.armRZ, tArmRZ, k, safeDt);
+    this.cur.forearmRX = THREE.MathUtils.damp(this.cur.forearmRX, tForearmRX, k, safeDt);
+    this.cur.thighLX = THREE.MathUtils.damp(this.cur.thighLX, tThighLX, k, safeDt);
+    this.cur.kneeLX = THREE.MathUtils.damp(this.cur.kneeLX, tKneeLX, k, safeDt);
+    this.cur.ankleLX = THREE.MathUtils.damp(this.cur.ankleLX, tAnkleLX, k, safeDt);
+    this.cur.thighRX = THREE.MathUtils.damp(this.cur.thighRX, tThighRX, k, safeDt);
+    this.cur.kneeRX = THREE.MathUtils.damp(this.cur.kneeRX, tKneeRX, k, safeDt);
+    this.cur.ankleRX = THREE.MathUtils.damp(this.cur.ankleRX, tAnkleRX, k, safeDt);
+
+    r.root.position.y = airY;
+    r.pelvis.position.y = this.cur.pelvisY;
+    r.pelvis.rotation.y = this.cur.pelvisRotY;
+    r.spine.rotation.x = this.cur.spineX;
+    r.chest.rotation.y = this.cur.chestY;
+    r.head.rotation.x = this.cur.headX;
+
+    r.armL.rotation.set(this.cur.armLX, 0, this.cur.armLZ);
+    r.forearmL.rotation.x = this.cur.forearmLX;
+    r.armR.rotation.set(this.cur.armRX, 0, this.cur.armRZ);
+    r.forearmR.rotation.x = this.cur.forearmRX;
+
+    r.thighL.rotation.x = this.cur.thighLX;
+    r.kneeL.rotation.x = this.cur.kneeLX;
+    r.ankleL.rotation.x = this.cur.ankleLX;
+    r.thighR.rotation.x = this.cur.thighRX;
+    r.kneeR.rotation.x = this.cur.kneeRX;
+    r.ankleR.rotation.x = this.cur.ankleRX;
+  }
+}
