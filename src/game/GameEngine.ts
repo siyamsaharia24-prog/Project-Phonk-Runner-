@@ -146,6 +146,11 @@ export class GameEngine {
   private hudSyncTimer = 0;
   private lastShadowSnapX = Number.NaN;
   private lastShadowSnapZ = Number.NaN;
+  private shadowTexelWorld = 44 / 1024;
+  private isMobile = false;
+  private autoLowDpr = false;
+  private slowFrameMsAccum = 0;
+  private slowFrameCount = 0;
   private titleShadowSet = false;
   private particleColorsDirty = false;
 
@@ -279,9 +284,14 @@ export class GameEngine {
       return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
     })();
 
+    this.isMobile =
+      typeof navigator !== 'undefined' &&
+      (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+        navigator.maxTouchPoints > 1);
+
     // 2. Renderer
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl && this.graphicsQuality === 'high',
+      antialias: !this.isSoftwareGl && !this.isMobile && this.graphicsQuality === 'high',
       powerPreference: 'high-performance',
       stencil: false,
     });
@@ -316,16 +326,18 @@ export class GameEngine {
     this.sunLight = new THREE.DirectionalLight(0xf5d0fe, 2.0);
     this.sunLight.position.set(14, 26, 12);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.width = 1024;
-    this.sunLight.shadow.mapSize.height = 1024;
-    this.sunLight.shadow.radius = 2.5;
-    const d = 24;
+    const shadowSize = this.isMobile ? 512 : 1024;
+    const d = this.isMobile ? 18 : 22;
+    this.shadowTexelWorld = (d * 2) / shadowSize;
+    this.sunLight.shadow.mapSize.width = shadowSize;
+    this.sunLight.shadow.mapSize.height = shadowSize;
+    this.sunLight.shadow.radius = this.isMobile ? 1.5 : 2.2;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
     this.sunLight.shadow.camera.near = 2;
-    this.sunLight.shadow.camera.far = 76;
+    this.sunLight.shadow.camera.far = 70;
     this.sunLight.shadow.bias = 0.0007;
     this.sunLight.shadow.normalBias = 0.035;
     this.scene.add(this.sunLight);
@@ -409,10 +421,8 @@ export class GameEngine {
         }
 
         float cloudFbm(vec2 p) {
-          float v = 0.0;
-          v += 0.55 * noise2(p);
-          v += 0.30 * noise2(p * 2.03 + vec2(1.7, 9.2));
-          v += 0.15 * noise2(p * 4.07 + vec2(8.3, 2.8));
+          float v = 0.65 * noise2(p);
+          v += 0.35 * noise2(p * 2.05 + vec2(1.7, 9.2));
           return v;
         }
 
@@ -472,9 +482,11 @@ export class GameEngine {
             vec3 neonMag = vec3(1.0, 0.22, 0.84);
             vec3 neonGold = vec3(1.0, 0.78, 0.26);
 
+            // Compute azimuth once for aurora + equalizer (saves expensive trig per pixel)
+            float az = atan(dir.x, -dir.z);
+
             // 1. Flowing Aurora Ribbons across the upper sky
             if (dir.y > 0.03) {
-              float az = atan(dir.x, -dir.z);
               float waveA = sin(az * 3.0 + uTime * 0.95) * 0.09 + sin(az * 6.0 - uTime * 1.4) * 0.04;
               float waveB = cos(az * 2.5 - uTime * 0.75) * 0.10 + sin(az * 5.0 + uTime * 1.15) * 0.035;
               float curtainA = exp(-abs(dir.y - (0.30 + waveA)) * 10.5);
@@ -488,7 +500,6 @@ export class GameEngine {
             // 2. Horizon Arc Equalizer Spectrum Bars over the forward sky
             float forwardMask = smoothstep(-0.15, 0.25, -dir.z);
             if (forwardMask > 0.005 && dir.y > -0.01 && dir.y < 0.48) {
-              float az = atan(dir.x, -dir.z);
               float barCoord = az * 16.0;
               float barId = floor(barCoord);
               float barLocal = abs(fract(barCoord) - 0.5);
@@ -506,8 +517,8 @@ export class GameEngine {
               sky += eqGrad * (barMask * 0.48 + tipGlow * 0.38) * sideFade * forwardMask * mVis;
             }
 
-            // 3. Expanding Beat Shockwave Rings radiating from the horizon sun
-            float sunAngle = acos(clamp(sunDot, 0.0, 1.0));
+            // 3. Expanding Beat Shockwave Rings radiating from the horizon sun (fast angle approx)
+            float sunAngle = sqrt(max(0.0, 2.0 - 2.0 * sunDot));
             float ringPhaseA = fract(uTime * 0.55);
             float ringPhaseB = fract(uTime * 0.55 + 0.5);
             float ringR_A = 0.14 + ringPhaseA * 0.58;
@@ -529,6 +540,8 @@ export class GameEngine {
       depthWrite: false,
     });
     this.skyDome = new THREE.Mesh(skyGeo, skyMat);
+    // Draw sky after opaque geometry so hardware Early-Z skips occluded sky pixels
+    this.skyDome.renderOrder = 5;
     this.scene.add(this.skyDome);
 
     this.mango = new MangoCharacter(
@@ -903,11 +916,17 @@ export class GameEngine {
 
   private applyQualitySettings(): void {
     const fast = this.isSoftwareGl || this.graphicsQuality === 'fast';
-    const isMobile =
-      typeof navigator !== 'undefined' &&
-      (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
-        navigator.maxTouchPoints > 1);
-    const dprCap = this.isSoftwareGl ? 1 : fast ? 1.25 : isMobile ? 1.5 : 1.75;
+    const dprCap = this.isSoftwareGl
+      ? 1
+      : this.autoLowDpr
+        ? 1
+        : fast
+          ? this.isMobile
+            ? 1
+            : 1.25
+          : this.isMobile
+            ? 1.25
+            : 1.5;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
     this.renderer.shadowMap.enabled = !fast;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -915,6 +934,9 @@ export class GameEngine {
 
   public setGraphicsQuality(q: GraphicsQuality): void {
     this.graphicsQuality = q;
+    this.autoLowDpr = false;
+    this.slowFrameMsAccum = 0;
+    this.slowFrameCount = 0;
     this.onResize();
   }
 
@@ -1265,7 +1287,8 @@ export class GameEngine {
   private startLoop(): void {
     const tick = () => {
       if (this.disposed) return;
-      if (this.introPlaying) {
+      if (this.introPlaying || (typeof document !== 'undefined' && document.hidden)) {
+        this.lastTimeMs = performance.now();
         if (this.isSoftwareGl) {
           this.frameId = window.setTimeout(tick, 120);
         } else {
@@ -1275,9 +1298,31 @@ export class GameEngine {
       }
 
       const now = performance.now();
-      const rawDt = (now - this.lastTimeMs) / 1000;
+      const rawMs = now - this.lastTimeMs;
+      const rawDt = rawMs / 1000;
       this.lastTimeMs = now;
-      const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+      const dt = Math.min(Math.max(rawDt, 0.001), 0.04);
+
+      // Automatically lower DPR to 1.0 once on struggling devices for smoother FPS
+      if (
+        !this.isSoftwareGl &&
+        !this.autoLowDpr &&
+        this.phase === 'playing' &&
+        rawMs > 0 &&
+        rawMs < 150
+      ) {
+        this.slowFrameMsAccum += rawMs;
+        this.slowFrameCount += 1;
+        if (this.slowFrameCount >= 75) {
+          const avgMs = this.slowFrameMsAccum / this.slowFrameCount;
+          this.slowFrameMsAccum = 0;
+          this.slowFrameCount = 0;
+          if (avgMs > 27 && this.renderer.getPixelRatio() > 1.02) {
+            this.autoLowDpr = true;
+            this.applyQualitySettings();
+          }
+        }
+      }
 
       this.step(dt);
       this.renderer.render(this.scene, this.camera);
@@ -1507,7 +1552,7 @@ export class GameEngine {
     const lightX = this.phase === 'title' ? 0 : this.worldX(this.px, this.pz);
     const lightZ = this.phase === 'title' ? 0 : this.pz;
     this.skyDome.position.set(lightX, 0, lightZ);
-    const texelWorld = 48 / 1024;
+    const texelWorld = this.shadowTexelWorld;
     const snapX = Math.round(lightX / texelWorld) * texelWorld;
     const snapZ = Math.round((lightZ - 12) / texelWorld) * texelWorld;
     if (snapX !== this.lastShadowSnapX || snapZ !== this.lastShadowSnapZ) {
@@ -2287,8 +2332,8 @@ export class GameEngine {
 
     // Update 3D falling rain streaks around Mango (adaptive count on fast quality)
     if (this.rainBlend > 0.04) {
-      const fast = this.isSoftwareGl || this.graphicsQuality === 'fast';
-      const activeDrops = fast ? 120 : this.maxRainDrops;
+      const fast = this.isSoftwareGl || this.graphicsQuality === 'fast' || this.isMobile;
+      const activeDrops = fast ? 110 : 190;
       this.rainMesh.count = activeDrops;
       this.rainMesh.visible = true;
       this.rainMat.opacity = 0.56 * this.rainBlend;

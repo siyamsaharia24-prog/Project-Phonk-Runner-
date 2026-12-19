@@ -26,7 +26,7 @@ export const BannerAd: React.FC<BannerAdProps> = ({ placement, refreshKey = 0 })
       const avail = el.clientWidth;
       if (avail <= 0) return;
       const next = Math.min(1, avail / BANNER_WIDTH);
-      setScale(next);
+      setScale((prev) => (Math.abs(next - prev) > 0.005 ? next : prev));
     };
 
     updateScale();
@@ -47,7 +47,7 @@ export const BannerAd: React.FC<BannerAdProps> = ({ placement, refreshKey = 0 })
         <div
           ref={containerRef}
           className="pointer-events-auto relative w-full max-w-[728px] overflow-hidden rounded-lg border border-white/15 bg-black/45"
-          style={{ height: `${scaledHeight}px` }}
+          style={{ height: `${scaledHeight}px`, contain: 'layout paint style' }}
         >
           <iframe
             key={refreshKey}

@@ -48,25 +48,25 @@ export interface GameMaterials {
   wood: THREE.MeshStandardMaterial;
   barrierRed: THREE.MeshStandardMaterial;
   barrierWhite: THREE.MeshStandardMaterial;
-  signBlue: THREE.MeshPhysicalMaterial;
+  signBlue: THREE.MeshStandardMaterial;
   boulder: THREE.MeshStandardMaterial;
-  coinGold: THREE.MeshPhysicalMaterial;
+  coinGold: THREE.MeshStandardMaterial;
   treeBark: THREE.MeshStandardMaterial;
-  canopyGreen: THREE.MeshPhysicalMaterial;
-  canopyLime: THREE.MeshPhysicalMaterial;
-  pineGreen: THREE.MeshPhysicalMaterial;
-  appleRed: THREE.MeshPhysicalMaterial;
-  mushroomCyan: THREE.MeshPhysicalMaterial;
-  mushroomOrange: THREE.MeshPhysicalMaterial;
+  canopyGreen: THREE.MeshStandardMaterial;
+  canopyLime: THREE.MeshStandardMaterial;
+  pineGreen: THREE.MeshStandardMaterial;
+  appleRed: THREE.MeshStandardMaterial;
+  mushroomCyan: THREE.MeshStandardMaterial;
+  mushroomOrange: THREE.MeshStandardMaterial;
   mushroomSpots: THREE.MeshStandardMaterial;
-  cloud: THREE.MeshPhysicalMaterial;
-  water: THREE.MeshPhysicalMaterial;
+  cloud: THREE.MeshStandardMaterial;
+  water: THREE.MeshStandardMaterial;
   hoverboardDeck: THREE.MeshStandardMaterial;
-  thrusterGlow: THREE.MeshPhysicalMaterial;
-  powerMagnet: THREE.MeshPhysicalMaterial;
-  powerSneakers: THREE.MeshPhysicalMaterial;
-  powerJetpack: THREE.MeshPhysicalMaterial;
-  powerMultiplier: THREE.MeshPhysicalMaterial;
+  thrusterGlow: THREE.MeshStandardMaterial;
+  powerMagnet: THREE.MeshStandardMaterial;
+  powerSneakers: THREE.MeshStandardMaterial;
+  powerJetpack: THREE.MeshStandardMaterial;
+  powerMultiplier: THREE.MeshStandardMaterial;
   sunbeamMat: THREE.MeshBasicMaterial;
   laneLine: THREE.MeshBasicMaterial;
   trackCurb: THREE.MeshStandardMaterial;
@@ -222,13 +222,12 @@ export function createGameMaterials(tex: ProceduralTextures): GameMaterials {
     metalness: 0.18,
   });
 
-  const signBlue = new THREE.MeshPhysicalMaterial({
+  const signBlue = new THREE.MeshStandardMaterial({
     color: 0x00e5ff,
     emissive: 0x0099cc,
     emissiveIntensity: 0.88,
-    roughness: 0.18,
-    metalness: 0.28,
-    clearcoat: 0.9,
+    roughness: 0.16,
+    metalness: 0.3,
   });
 
   const boulder = new THREE.MeshStandardMaterial({
@@ -240,14 +239,12 @@ export function createGameMaterials(tex: ProceduralTextures): GameMaterials {
   });
   applyToyboxRimShader(boulder, 0xa855f7, 0.38);
 
-  const coinGold = new THREE.MeshPhysicalMaterial({
+  const coinGold = new THREE.MeshStandardMaterial({
     color: 0xffe042,
     emissive: 0xc27b00,
     emissiveIntensity: 0.75,
     roughness: 0.1,
     metalness: 0.95,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
     envMapIntensity: 1.35,
   });
 
@@ -259,64 +256,55 @@ export function createGameMaterials(tex: ProceduralTextures): GameMaterials {
     metalness: 0.02,
   });
 
-  const canopyGreen = new THREE.MeshPhysicalMaterial({
+  const canopyGreen = new THREE.MeshStandardMaterial({
     color: 0x5c229e,
     emissive: 0x230847,
     emissiveIntensity: 0.42,
     roughness: 0.48,
     metalness: 0.08,
-    sheen: 0.55,
-    sheenColor: new THREE.Color(0xc084fc),
   });
-  applyToyboxRimShader(canopyGreen, 0xc084fc, 0.4);
+  applyToyboxRimShader(canopyGreen, 0xc084fc, 0.44);
 
-  const canopyLime = new THREE.MeshPhysicalMaterial({
+  const canopyLime = new THREE.MeshStandardMaterial({
     color: 0x8b2fc9,
     emissive: 0x3b0a66,
     emissiveIntensity: 0.46,
     roughness: 0.46,
     metalness: 0.1,
-    sheen: 0.55,
-    sheenColor: new THREE.Color(0xf0abfc),
   });
-  applyToyboxRimShader(canopyLime, 0xf0abfc, 0.42);
+  applyToyboxRimShader(canopyLime, 0xf0abfc, 0.46);
 
-  const pineGreen = new THREE.MeshPhysicalMaterial({
+  const pineGreen = new THREE.MeshStandardMaterial({
     color: 0x2d1a69,
     emissive: 0x110638,
     emissiveIntensity: 0.36,
     roughness: 0.52,
     metalness: 0.12,
-    sheen: 0.45,
-    sheenColor: new THREE.Color(0x38bdf8),
   });
-  applyToyboxRimShader(pineGreen, 0x38bdf8, 0.38);
+  applyToyboxRimShader(pineGreen, 0x38bdf8, 0.42);
 
-  const appleRed = new THREE.MeshPhysicalMaterial({
+  const appleRed = new THREE.MeshStandardMaterial({
     color: 0xff2a85,
     emissive: 0x990047,
     emissiveIntensity: 0.55,
-    roughness: 0.2,
-    metalness: 0.1,
-    clearcoat: 0.9,
+    roughness: 0.18,
+    metalness: 0.14,
   });
 
-  const mushroomCyan = new THREE.MeshPhysicalMaterial({
+  const mushroomCyan = new THREE.MeshStandardMaterial({
     color: 0x00f5ff,
     emissive: 0x0099bb,
     emissiveIntensity: 0.9,
-    roughness: 0.18,
-    metalness: 0.12,
-    clearcoat: 0.9,
+    roughness: 0.16,
+    metalness: 0.14,
   });
 
-  const mushroomOrange = new THREE.MeshPhysicalMaterial({
+  const mushroomOrange = new THREE.MeshStandardMaterial({
     color: 0xd946ef,
     emissive: 0x9333ea,
     emissiveIntensity: 0.85,
-    roughness: 0.2,
-    metalness: 0.1,
-    clearcoat: 0.85,
+    roughness: 0.18,
+    metalness: 0.12,
   });
 
   const mushroomSpots = new THREE.MeshStandardMaterial({
@@ -326,26 +314,22 @@ export function createGameMaterials(tex: ProceduralTextures): GameMaterials {
     roughness: 0.32,
   });
 
-  const cloud = new THREE.MeshPhysicalMaterial({
+  const cloud = new THREE.MeshStandardMaterial({
     color: 0x3b1866,
     emissive: 0x220842,
     emissiveIntensity: 0.35,
     roughness: 0.84,
     metalness: 0.0,
-    sheen: 0.65,
-    sheenColor: new THREE.Color(0xd946ef),
   });
-  applyToyboxRimShader(cloud, 0xe879f9, 0.42);
+  applyToyboxRimShader(cloud, 0xe879f9, 0.46);
 
-  const water = new THREE.MeshPhysicalMaterial({
+  const water = new THREE.MeshStandardMaterial({
     map: tex.water,
     color: 0x4c1d95,
     emissive: 0x2e1065,
     emissiveIntensity: 0.55,
-    roughness: 0.06,
-    metalness: 0.38,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
+    roughness: 0.08,
+    metalness: 0.4,
     envMapIntensity: 1.25,
   });
 
@@ -355,23 +339,21 @@ export function createGameMaterials(tex: ProceduralTextures): GameMaterials {
     metalness: 0.28,
   });
 
-  const thrusterGlow = new THREE.MeshPhysicalMaterial({
+  const thrusterGlow = new THREE.MeshStandardMaterial({
     color: 0x4ff5ff,
     emissive: 0x1ac8ff,
     emissiveIntensity: 1.15,
     roughness: 0.14,
-    metalness: 0.1,
-    clearcoat: 1.0,
+    metalness: 0.14,
   });
 
   const makePowerMat = (hex: number) =>
-    new THREE.MeshPhysicalMaterial({
+    new THREE.MeshStandardMaterial({
       color: hex,
       emissive: hex,
       emissiveIntensity: 0.75,
-      roughness: 0.18,
-      metalness: 0.38,
-      clearcoat: 0.9,
+      roughness: 0.16,
+      metalness: 0.4,
     });
   const powerMagnet = makePowerMat(0xff3b7f);
   const powerSneakers = makePowerMat(0x2ec7ff);

@@ -32,7 +32,7 @@ import { BannerAd, SmartlinkAdButton } from './components/BannerAd';
 import { GearShowcase, GearThumbnail } from './components/GearPreviewShowcase';
 import { NotificationToasts } from './components/NotificationCenter';
 import { OfflineIndicator } from './components/OfflineIndicator';
-import { PWAInstallButton } from './components/PWAInstallButton';
+import { PWAInstallButton, PWAInstallPopup } from './components/PWAInstallButton';
 import { TouchControls } from './components/TouchControls';
 import { loadSocialBarAd, triggerPopunderAd } from './game/ads';
 import { SoundManager } from './game/audio';
@@ -167,6 +167,7 @@ export default function App() {
   const [previewingTrackId, setPreviewingTrackId] = useState<string | null>(null);
   const [musicBusy, setMusicBusy] = useState<boolean>(false);
   const [adRoundKey, setAdRoundKey] = useState<number>(0);
+  const [installPopupDismissed, setInstallPopupDismissed] = useState<boolean>(false);
   const customTrackUrlsRef = useRef<Map<string, string>>(new Map());
   const musicInputRef = useRef<HTMLInputElement>(null);
   const [toastQueue, setToastQueue] = useState<GameNotification[]>([]);
@@ -3640,6 +3641,11 @@ export default function App() {
           </div>
         </div>
       )}
+      <PWAInstallPopup
+        visible={!showIntro && !installPopupDismissed && hud.phase === 'title'}
+        onClose={() => setInstallPopupDismissed(true)}
+        onAction={() => soundRef.current?.playButton()}
+      />
       <NotificationToasts toasts={toastQueue} onDismiss={dismissToast} />
       <OfflineIndicator />
     </div>

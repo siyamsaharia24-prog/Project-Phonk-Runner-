@@ -40,6 +40,8 @@ export class SoundManager {
   private smoothBass = 0;
   private smoothMid = 0;
   private smoothHigh = 0;
+  private lastFftElapsed = -1;
+  private readonly spectrumOut = { active: false, bass: 0, mid: 0, high: 0 };
   private muted = false;
   private musicEnabled = true;
   private musicTimer: number | null = null;
@@ -65,6 +67,10 @@ export class SoundManager {
   private lobbyTargetEnv = 0;
   private lobbyFadeRate = 1 / 0.65;
   private lobbyUnlockBound: (() => void) | null = null;
+  private pageHidden = false;
+  private onVisibilityChangeBound: (() => void) | null = null;
+  private onPageHideBound: (() => void) | null = null;
+  private onPageShowBound: (() => void) | null = null;
 
   // Custom User Tracks (unlocked at Level 50 / 50,000 coins)
   private customTrackUrls: string[] = [];
@@ -89,6 +95,84 @@ export class SoundManager {
   constructor(initialMuted = false, initialMusicEnabled = true) {
     this.muted = initialMuted;
     this.musicEnabled = initialMusicEnabled;
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      this.pageHidden = document.hidden;
+      this.attachLifecycleListeners();
+    }
+  }
+
+  private pauseAllForBackground(): void {
+    this.pageHidden = true;
+    this.detachLobbyUnlockListeners();
+    if (this.lobbyAudio && !this.lobbyAudio.paused) {
+      this.lobbyEnv = 0;
+      this.lobbyTargetEnv = 0;
+      this.lobbyAudio.volume = 0;
+      this.lobbyAudio.pause();
+    }
+    if (this.previewAudio && !this.previewAudio.paused) {
+      this.previewAudio.pause();
+    }
+    if (this.activeDeck && !this.activeDeck.audio.paused) {
+      this.activeDeck.audio.pause();
+    }
+    for (const d of this.fadingOutDecks) {
+      if (!d.audio.paused) d.audio.pause();
+    }
+    if (this.ctx && this.ctx.state === 'running') {
+      void this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  private resumeAfterBackground(): void {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    this.pageHidden = false;
+    if (this.muted) return;
+    if (this.ctx && this.ctx.state === 'suspended' && this.phonkActive && !this.phonkPaused) {
+      void this.ctx.resume().catch(() => {});
+    }
+    if (this.lobbyWanted && this.musicEnabled) {
+      this.startLobbyMusic();
+    }
+  }
+
+  private attachLifecycleListeners(): void {
+    if (this.onVisibilityChangeBound) return;
+    this.onVisibilityChangeBound = () => {
+      if (document.hidden) {
+        this.pauseAllForBackground();
+      } else {
+        this.resumeAfterBackground();
+      }
+    };
+    this.onPageHideBound = () => {
+      this.pauseAllForBackground();
+    };
+    this.onPageShowBound = () => {
+      this.resumeAfterBackground();
+    };
+    document.addEventListener('visibilitychange', this.onVisibilityChangeBound);
+    window.addEventListener('pagehide', this.onPageHideBound);
+    window.addEventListener('pageshow', this.onPageShowBound);
+    window.addEventListener('blur', this.onPageHideBound);
+    window.addEventListener('focus', this.onPageShowBound);
+  }
+
+  private detachLifecycleListeners(): void {
+    if (this.onVisibilityChangeBound) {
+      document.removeEventListener('visibilitychange', this.onVisibilityChangeBound);
+      this.onVisibilityChangeBound = null;
+    }
+    if (this.onPageHideBound) {
+      window.removeEventListener('pagehide', this.onPageHideBound);
+      window.removeEventListener('blur', this.onPageHideBound);
+      this.onPageHideBound = null;
+    }
+    if (this.onPageShowBound) {
+      window.removeEventListener('pageshow', this.onPageShowBound);
+      window.removeEventListener('focus', this.onPageShowBound);
+      this.onPageShowBound = null;
+    }
   }
 
   public isMuted(): boolean {
@@ -155,26 +239,35 @@ export class SoundManager {
   }
 
   /**
+   * Pulls analyser FFT data at most once per frame for zero duplicate work.
+   */
+  private readFreqBinsOnce(elapsedSec: number): boolean {
+    if (!this.analyser || !this.freqBins || this.ctx?.state !== 'running') {
+      return false;
+    }
+    if (this.lastFftElapsed !== elapsedSec) {
+      this.analyser.getByteFrequencyData(this.freqBins);
+      this.lastFftElapsed = elapsedSec;
+    }
+    return true;
+  }
+
+  /**
    * Returns smoothed low-frequency beat intensity (0..1) synchronized to the active music.
    */
   public getBeatIntensity(elapsedSec = 0): number {
     let raw = 0;
     const isPlayingAudio = this.isMusicPlaying();
 
-    if (isPlayingAudio && this.analyser && this.freqBins && this.ctx?.state === 'running') {
-      this.analyser.getByteFrequencyData(this.freqBins);
-      // Average bass/kick bins (0..4)
+    if (isPlayingAudio && this.readFreqBinsOnce(elapsedSec) && this.freqBins) {
       let sum = 0;
       const n = Math.min(5, this.freqBins.length);
       for (let i = 0; i < n; i++) sum += this.freqBins[i];
       raw = sum / (n * 255);
-      // Boost kick transients for punchy visual response
       raw = Math.min(1, Math.pow(Math.max(0, raw - 0.14) / 0.72, 1.35));
     } else if (isPlayingAudio) {
-      // Rhythmic fallback pulse when browser blocks analyser on media element
       raw = Math.pow(Math.max(0, Math.sin(elapsedSec * Math.PI * 2.15)), 4) * 0.55;
     } else {
-      // Gentle ambient breathing glow when no music is playing
       raw = 0.08 + 0.04 * Math.sin(elapsedSec * 1.6);
     }
 
@@ -185,7 +278,7 @@ export class SoundManager {
 
   /**
    * Returns smoothed 3-band frequency spectrum (bass, mid, high) and active playback flag
-   * for driving sky visualizers. Returns zero targets once music stops so effects fade smoothly.
+   * for driving sky visualizers. Reuses a single output object to avoid per-frame GC.
    */
   public getMusicSpectrum(elapsedSec = 0): {
     active: boolean;
@@ -199,8 +292,7 @@ export class SoundManager {
     let rawHigh = 0;
 
     if (active) {
-      if (this.analyser && this.freqBins && this.ctx?.state === 'running') {
-        this.analyser.getByteFrequencyData(this.freqBins);
+      if (this.readFreqBinsOnce(elapsedSec) && this.freqBins) {
         const len = this.freqBins.length;
         const bassEnd = Math.min(5, len);
         const midEnd = Math.min(15, len);
@@ -223,7 +315,6 @@ export class SoundManager {
         rawHigh = Math.min(1, Math.pow(Math.max(0, rawHigh - 0.05) / 0.55, 1.1));
       }
 
-      // Subtle rhythmic fallback if analyser reads silence (e.g., CORS/media restriction or quiet intro)
       if (rawBass + rawMid + rawHigh < 0.04) {
         const pulse = Math.pow(Math.max(0, Math.sin(elapsedSec * Math.PI * 2.15)), 3);
         rawBass = 0.25 + pulse * 0.58;
@@ -236,12 +327,11 @@ export class SoundManager {
     this.smoothMid += (rawMid - this.smoothMid) * (rawMid > this.smoothMid ? 0.28 : 0.09);
     this.smoothHigh += (rawHigh - this.smoothHigh) * (rawHigh > this.smoothHigh ? 0.32 : 0.12);
 
-    return {
-      active,
-      bass: this.smoothBass,
-      mid: this.smoothMid,
-      high: this.smoothHigh,
-    };
+    this.spectrumOut.active = active;
+    this.spectrumOut.bass = this.smoothBass;
+    this.spectrumOut.mid = this.smoothMid;
+    this.spectrumOut.high = this.smoothHigh;
+    return this.spectrumOut;
   }
 
   public startMusic(): void {
@@ -321,7 +411,7 @@ export class SoundManager {
       this.lobbyAudio.pause();
       this.lobbyAudio.src = nextUrl;
       this.lobbyAudio.load();
-      if (wasPlaying) {
+      if (wasPlaying && !this.pageHidden) {
         this.lobbyEnv = Math.max(0.001, this.lobbyEnv);
         this.lobbyTargetEnv = 1;
         this.lobbyAudio.volume = this.lobbyEnv * LOBBY_TARGET_VOLUME;
@@ -525,7 +615,7 @@ export class SoundManager {
         }
       }
 
-      if (this.lobbyAudio) {
+      if (this.lobbyAudio && !this.pageHidden) {
         if (Math.abs(this.lobbyEnv - this.lobbyTargetEnv) > 0.005) {
           stillFading = true;
           const step = this.lobbyFadeRate * dt;
@@ -571,9 +661,15 @@ export class SoundManager {
   }
 
   private attachLobbyUnlockListeners(): void {
-    if (this.lobbyUnlockBound) return;
+    if (this.lobbyUnlockBound || this.pageHidden) return;
     const retry = () => {
-      if (!this.lobbyWanted || this.muted || !this.musicEnabled) {
+      if (
+        this.pageHidden ||
+        (typeof document !== 'undefined' && document.hidden) ||
+        !this.lobbyWanted ||
+        this.muted ||
+        !this.musicEnabled
+      ) {
         this.detachLobbyUnlockListeners();
         return;
       }
@@ -594,7 +690,14 @@ export class SoundManager {
 
   public startLobbyMusic(): void {
     this.lobbyWanted = true;
-    if (this.muted || !this.musicEnabled) return;
+    if (
+      this.muted ||
+      !this.musicEnabled ||
+      this.pageHidden ||
+      (typeof document !== 'undefined' && document.hidden)
+    ) {
+      return;
+    }
     const audio = this.ensureLobbyAudio();
     this.lobbyTargetEnv = 1;
     this.lobbyFadeRate = 1 / 0.65;
@@ -1026,6 +1129,7 @@ export class SoundManager {
   }
 
   public dispose(): void {
+    this.detachLifecycleListeners();
     this.stopProceduralMusic();
     this.phonkActive = false;
     this.phonkPaused = false;
