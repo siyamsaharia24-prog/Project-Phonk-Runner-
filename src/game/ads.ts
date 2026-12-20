@@ -11,6 +11,7 @@ export const BANNER_HEIGHT = 90;
 const POPUNDER_COOLDOWN_MS = 90_000;
 
 let socialBarLoaded = false;
+let popunderScriptEl: HTMLScriptElement | null = null;
 let lastPopunderAt = 0;
 
 function isBrowserReady(): boolean {
@@ -25,7 +26,6 @@ export function loadSocialBarAd(): void {
     script.src = SOCIAL_BAR_SRC;
     script.async = true;
     script.setAttribute('data-cfasync', 'false');
-    script.setAttribute('data-ad-slot', 'social-bar');
     document.body.appendChild(script);
   } catch {
     // Fail silently if blocked by browser or ad blocker
@@ -40,15 +40,14 @@ export function triggerPopunderAd(_reason: 'purchase' | 'achievement' | 'round-e
   }
   lastPopunderAt = now;
   try {
-    const existing = document.querySelector('script[data-ad-slot="popunder"]');
-    if (existing) {
-      existing.remove();
+    if (popunderScriptEl && popunderScriptEl.parentNode) {
+      popunderScriptEl.parentNode.removeChild(popunderScriptEl);
     }
     const script = document.createElement('script');
     script.src = POPUNDER_SRC;
     script.async = true;
     script.setAttribute('data-cfasync', 'false');
-    script.setAttribute('data-ad-slot', 'popunder');
+    popunderScriptEl = script;
     document.body.appendChild(script);
   } catch {
     // Fail silently if blocked by browser or ad blocker

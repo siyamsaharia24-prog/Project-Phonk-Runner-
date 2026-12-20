@@ -28,12 +28,14 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { AdBlockGate } from './components/AdBlockGate';
 import { BannerAd, SmartlinkAdButton } from './components/BannerAd';
 import { GearShowcase, GearThumbnail } from './components/GearPreviewShowcase';
 import { NotificationToasts } from './components/NotificationCenter';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton, PWAInstallPopup } from './components/PWAInstallButton';
 import { TouchControls } from './components/TouchControls';
+import { useAdBlockDetect } from './hooks/useAdBlockDetect';
 import { loadSocialBarAd, triggerPopunderAd } from './game/ads';
 import { SoundManager } from './game/audio';
 import {
@@ -168,6 +170,13 @@ export default function App() {
   const [musicBusy, setMusicBusy] = useState<boolean>(false);
   const [adRoundKey, setAdRoundKey] = useState<number>(0);
   const [installPopupDismissed, setInstallPopupDismissed] = useState<boolean>(false);
+  const {
+    isBlocked: adBlockDetected,
+    isChecking: adBlockChecking,
+    recheck: recheckAdBlock,
+  } = useAdBlockDetect();
+  const adBlockDetectedRef = useRef<boolean>(false);
+  adBlockDetectedRef.current = adBlockDetected;
   const customTrackUrlsRef = useRef<Map<string, string>>(new Map());
   const musicInputRef = useRef<HTMLInputElement>(null);
   const [toastQueue, setToastQueue] = useState<GameNotification[]>([]);
@@ -515,8 +524,21 @@ export default function App() {
   const finishIntro = useCallback(() => {
     setShowIntro(false);
     engineRef.current?.setIntroPlaying(false);
-    loadSocialBarAd();
+    if (!adBlockDetectedRef.current) {
+      loadSocialBarAd();
+    }
   }, []);
+
+  useEffect(() => {
+    if (adBlockDetected) {
+      if (engineRef.current?.getPhase() === 'playing') {
+        engineRef.current.setPhase('paused');
+      }
+      soundRef.current?.stopMusic(false);
+    } else if (!showIntro) {
+      loadSocialBarAd();
+    }
+  }, [adBlockDetected, showIntro]);
 
   useEffect(() => {
     engineRef.current?.setIntroPlaying(showIntro);
@@ -531,7 +553,7 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (showIntro) {
+      if (adBlockDetected || showIntro) {
         return;
       }
       const engine = engineRef.current;
@@ -3642,12 +3664,17 @@ export default function App() {
         </div>
       )}
       <PWAInstallPopup
-        visible={!showIntro && !installPopupDismissed && hud.phase === 'title'}
+        visible={!adBlockDetected && !showIntro && !installPopupDismissed && hud.phase === 'title'}
         onClose={() => setInstallPopupDismissed(true)}
         onAction={() => soundRef.current?.playButton()}
       />
       <NotificationToasts toasts={toastQueue} onDismiss={dismissToast} />
       <OfflineIndicator />
+      <AdBlockGate
+        visible={adBlockDetected}
+        isChecking={adBlockChecking}
+        onRecheck={recheckAdBlock}
+      />
     </div>
   );
 }
